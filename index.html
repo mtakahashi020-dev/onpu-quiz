@@ -321,15 +321,17 @@ function playPiano(freq, now) {
   const filter = audioCtx.createBiquadFilter();
   filter.type = 'lowpass';
   filter.frequency.setValueAtTime(Math.min(freq * 7, 5200), now);
-  filter.frequency.exponentialRampToValueAtTime(Math.max(freq * 2.1, 420), now + 0.24);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(freq * 2.1, 760), now + 0.24);
   filter.connect(audioCtx.destination);
   const bright = Math.max(0.55, Math.min(1.25, 440 / freq));
+  const lowBoost = Math.max(0, Math.min(1, (220 - freq) / 140));
   PIANO_PARTS.forEach(([mul, type, amp, dur]) => {
     const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
     const d = dur * bright;
+    const boost = mul === 2 ? 1 + lowBoost * 1.1 : (mul === 3 ? 1 + lowBoost * 1.4 : 1);
     osc.type = type; osc.frequency.setValueAtTime(freq * mul, now);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(amp, now + 0.008);
+    g.gain.linearRampToValueAtTime(amp * boost, now + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0008, now + d);
     osc.connect(g); g.connect(filter); osc.start(now); osc.stop(now + d + 0.02);
   });
