@@ -101,11 +101,6 @@
     <div class="settings">
       <label><input type="radio" name="ui-mode" value="piano" checked> 🎹 鍵盤</label>
       <label><input type="radio" name="ui-mode" value="kana"> 🔤 文字</label>
-      <label>準備 <select id="opt-ready-sec" onchange="onReadySecChange()">
-        <option value="5" selected>5秒</option>
-        <option value="3">3秒</option>
-        <option value="0">0秒</option>
-      </select></label>
     </div>
     <div class="mode-row" style="margin-bottom:10px;">
       <button class="action-btn" style="background:#5d6d7e;" onclick="resetPrefs()">↩ 設定を初期化</button>
@@ -132,7 +127,7 @@
     <div id="res-acc" class="res-acc">正答率: 0% (0 / 0)</div>
     <div id="res-sub" class="res-sub"></div>
     <div class="ear-actions">
-      <button class="action-btn" style="background:#e67e22;font-size:1rem;padding:12px 18px;" onclick="startTimeAttack()">🔁 もう一度チャレンジ</button>
+      <button class="action-btn" style="background:#e67e22;font-size:1rem;padding:12px 18px;" onclick="beginTimeAttack()">🔁 もう一度チャレンジ</button>
       <button class="action-btn" style="background:#2ecc71;font-size:0.95rem;padding:12px 14px;" onclick="startNormal()">通常練習へ</button>
     </div>
   </div>
@@ -198,7 +193,7 @@ function buildClef(clef, baseIdx, baseMidi, minStep, maxStep) {
   return arr;
 }
 const NOTES_DATA = [...buildClef('treble', 2, 60, -8, 16), ...buildClef('bass', 4, 36, -8, 16)];
-const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano', readySec: '5' };
+const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
 let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, earScore = 0;
 let currentQuestion = null, lastNoteKey = '', deck = [], score = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
 let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
@@ -255,8 +250,7 @@ function savePrefs() {
     ledgerLvl: document.getElementById('opt-ledger-lvl').value,
     ledgerOnly: document.getElementById('opt-ledger-only').checked,
     acc: document.getElementById('opt-acc').checked,
-    ui,
-    readySec: document.getElementById('opt-ready-sec').value
+    ui
   }));
 }
 function applyUiMode(val) {
@@ -274,7 +268,6 @@ function applyPrefs(p) {
   document.getElementById('opt-ledger-lvl').value = p.ledgerLvl || '1';
   document.getElementById('opt-ledger-only').checked = !!p.ledgerOnly;
   document.getElementById('opt-acc').checked = !!p.acc;
-  document.getElementById('opt-ready-sec').value = ['5', '3', '0'].includes(String(p.readySec)) ? String(p.readySec) : '5';
   const ui = p.ui === 'kana' ? 'kana' : 'piano';
   document.querySelector(`input[name="ui-mode"][value="${ui}"]`).checked = true;
   document.body.classList.toggle('show-hints', !!p.study);
@@ -293,10 +286,6 @@ function onHintFmtChange() {
   renderNoteLabels(); savePrefs(); renderEarHint();
   if (syncReadyIfNeeded()) return;
   if (activeTab === 'read' && currentQuestion && !countingDown && !timeEnded) drawStaff(currentQuestion);
-}
-function onReadySecChange() {
-  savePrefs();
-  syncReadyIfNeeded();
 }
 function resetPrefs() {
   if (!confirm('設定を初期値に戻しますか？（苦手・ベストは残ります）')) return;
@@ -476,8 +465,7 @@ function runTimeAttack30() {
 function beginTimeAttack() {
   clearInterval(timerId); clearTimeout(nextTimerId); hideTimeResult();
   mode = 'time'; score = 0; timeAttempts = 0; updateScore();
-  let ready = Number(document.getElementById('opt-ready-sec').value);
-  if (ready <= 0) { runTimeAttack30(); return; }
+  let ready = 3;
   countingDown = true;
   const t = document.getElementById('timer'), fb = document.getElementById('feedback');
   t.textContent = `開始まで: ${ready}秒`; fb.textContent = '準備してね！'; fb.className = '';
