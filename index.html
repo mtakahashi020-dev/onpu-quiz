@@ -81,6 +81,10 @@
         <option value="abc">ABC</option>
       </select></label>
       <label><input type="checkbox" id="opt-sound" checked onchange="savePrefs()"> 🔊 音あり</label>
+      <label>音色 <select id="opt-tone" onchange="savePrefs()">
+        <option value="piano" selected>ピアノ風</option>
+        <option value="simple">今の音</option>
+      </select></label>
     </div>
     <div class="settings">
       <label><input type="checkbox" id="opt-treble" checked onchange="onFilterChange()"> ト音記号</label>
@@ -179,6 +183,7 @@ const EAR_KANA = ['ド','♯ド / ♭レ','レ','♯レ / ♭ミ','ミ','ファ'
 const EAR_ABC = ['C','♯C / ♭D','D','♯D / ♭E','E','F','♯F / ♭G','G','♯G / ♭A','A','♯A / ♭B','B'];
 const KEY_HINT_KANA = { 0:['ド','♯シ'], 1:'♯ド<br>♭レ', 2:['レ'], 3:'♯レ<br>♭ミ', 4:['ミ','♭ファ'], 5:['ファ','♯ミ'], 6:'♯ファ<br>♭ソ', 7:['ソ'], 8:'♯ソ<br>♭ラ', 9:['ラ'], 10:'♯ラ<br>♭シ', 11:['シ','♭ド'] };
 const KEY_HINT_ABC = { 0:['C','♯B'], 1:'♯C<br>♭D', 2:['D'], 3:'♯D<br>♭E', 4:['E','♭F'], 5:['F','♯E'], 6:'♯F<br>♭G', 7:['G'], 8:'♯G<br>♭A', 9:['A'], 10:'♯A<br>♭B', 11:['B','♭C'] };
+const PIANO_PARTS = [[1, 'triangle', 0.28, 1.35], [2, 'sine', 0.09, 0.72], [3, 'sine', 0.04, 0.42], [4, 'sine', 0.018, 0.24]];
 function ledgerLevel(s) {
   if (s <= -2) return Math.floor(-s / 2);
   if (s >= 10) return Math.floor((s - 8) / 2);
@@ -193,12 +198,13 @@ function buildClef(clef, baseIdx, baseMidi, minStep, maxStep) {
   return arr;
 }
 const NOTES_DATA = [...buildClef('treble', 2, 60, -8, 16), ...buildClef('bass', 4, 36, -8, 16)];
-const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
+const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, tone: 'piano', treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
 let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, earScore = 0;
 let currentQuestion = null, lastNoteKey = '', deck = [], score = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
 let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
 let bestScore = Number(localStorage.getItem('timeBest') || 0);
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let hammerBuf = null;
 function isAbcHint() { return document.getElementById('opt-hint-fmt').value === 'abc'; }
 function isTimeReady() { return activeTab === 'read' && mode === 'time' && !document.getElementById('time-ready').classList.contains('hidden'); }
 function readPromptText() {
@@ -243,6 +249,7 @@ function savePrefs() {
     study: document.getElementById('opt-study').checked,
     hintFmt: document.getElementById('opt-hint-fmt').value,
     sound: document.getElementById('opt-sound').checked,
+    tone: document.getElementById('opt-tone').value,
     treble: document.getElementById('opt-treble').checked,
     bass: document.getElementById('opt-bass').checked,
     line: document.getElementById('opt-line').checked,
@@ -261,6 +268,7 @@ function applyPrefs(p) {
   document.getElementById('opt-study').checked = !!p.study;
   document.getElementById('opt-hint-fmt').value = p.hintFmt === 'abc' ? 'abc' : 'kana';
   document.getElementById('opt-sound').checked = p.sound !== false;
+  document.getElementById('opt-tone').value = p.tone === 'simple' ? 'simple' : 'piano';
   document.getElementById('opt-treble').checked = p.treble !== false;
   document.getElementById('opt-bass').checked = p.bass !== false;
   document.getElementById('opt-line').checked = p.line !== false;
@@ -309,13 +317,42 @@ function onLedgerChange() {
   if (syncReadyIfNeeded()) return;
   resetDeck();
 }
+function playPiano(freq, now) {
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(Math.min(freq * 7, 5200), now);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(freq * 2.1, 420), now + 0.24);
+  filter.connect(audioCtx.destination);
+  const bright = Math.max(0.55, Math.min(1.25, 440 / freq));
+  PIANO_PARTS.forEach(([mul, type, amp, dur]) => {
+    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    const d = dur * bright;
+    osc.type = type; osc.frequency.setValueAtTime(freq * mul, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(amp, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + d);
+    osc.connect(g); g.connect(filter); osc.start(now); osc.stop(now + d + 0.02);
+  });
+  if (!hammerBuf) {
+    const len = Math.floor(audioCtx.sampleRate * 0.018);
+    hammerBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = hammerBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  }
+  const src = audioCtx.createBufferSource(), bp = audioCtx.createBiquadFilter(), ng = audioCtx.createGain();
+  src.buffer = hammerBuf; bp.type = 'bandpass'; bp.frequency.setValueAtTime(1600, now);
+  ng.gain.setValueAtTime(0.06, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+  src.connect(bp); bp.connect(ng); ng.connect(audioCtx.destination); src.start(now);
+}
 function playTone(midi, force) {
   if (!force && !document.getElementById('opt-sound').checked) return;
   if (audioCtx.state === 'suspended') audioCtx.resume();
+  const freq = 440 * Math.pow(2, (midi - 69) / 12), now = audioCtx.currentTime;
+  if (document.getElementById('opt-tone').value === 'piano') { playPiano(freq, now); return; }
   const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-  osc.type = 'triangle'; osc.frequency.setValueAtTime(440 * Math.pow(2, (midi - 69) / 12), audioCtx.currentTime);
-  gain.gain.setValueAtTime(0.3, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.8);
-  osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.8);
+  osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(0.3, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+  osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.8);
 }
 function nearestMidi(pitch, refMidi) {
   let diff = (pitch - (refMidi % 12) + 12) % 12;
