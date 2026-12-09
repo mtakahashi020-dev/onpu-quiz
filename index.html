@@ -101,6 +101,11 @@
     <div class="settings">
       <label><input type="radio" name="ui-mode" value="piano" checked> 🎹 鍵盤</label>
       <label><input type="radio" name="ui-mode" value="kana"> 🔤 文字</label>
+      <label>準備 <select id="opt-ready-sec" onchange="onReadySecChange()">
+        <option value="5" selected>5秒</option>
+        <option value="3">3秒</option>
+        <option value="0">0秒</option>
+      </select></label>
     </div>
     <div class="mode-row" style="margin-bottom:10px;">
       <button class="action-btn" style="background:#5d6d7e;" onclick="resetPrefs()">↩ 設定を初期化</button>
@@ -118,6 +123,10 @@
     <span id="timer" class="hidden">残り: 30秒</span>
   </div>
   <canvas id="staff" width="320" height="250"></canvas>
+  <div id="time-ready" class="ear-box hidden">
+    <div class="res-score">⏱ 30秒アタック</div>
+    <button class="action-btn" style="background:#e67e22;font-size:1.1rem;padding:13px 26px;" onclick="beginTimeAttack()">▶ スタート</button>
+  </div>
   <div id="time-result" class="ear-box hidden">
     <div id="res-score" class="res-score">正解数: 0問</div>
     <div id="res-acc" class="res-acc">正答率: 0% (0 / 0)</div>
@@ -189,13 +198,14 @@ function buildClef(clef, baseIdx, baseMidi, minStep, maxStep) {
   return arr;
 }
 const NOTES_DATA = [...buildClef('treble', 2, 60, -8, 16), ...buildClef('bass', 4, 36, -8, 16)];
-const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
+const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano', readySec: '5' };
 let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, earScore = 0;
 let currentQuestion = null, lastNoteKey = '', deck = [], score = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
 let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
 let bestScore = Number(localStorage.getItem('timeBest') || 0);
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function isAbcHint() { return document.getElementById('opt-hint-fmt').value === 'abc'; }
+function isTimeReady() { return activeTab === 'read' && mode === 'time' && !document.getElementById('time-ready').classList.contains('hidden'); }
 function readPromptText() {
   const ui = document.querySelector('input[name="ui-mode"]:checked').value;
   return ui === 'kana' ? '「文字」を押してね！' : '「鍵盤」を押してね！';
@@ -204,11 +214,6 @@ function setReadPrompt() {
   const fb = document.getElementById('feedback');
   fb.textContent = readPromptText();
   fb.className = '';
-}
-function hideTimeResult() {
-  timeEnded = false;
-  document.getElementById('time-result').classList.add('hidden');
-  document.getElementById('staff').classList.toggle('hidden', activeTab !== 'read');
 }
 function formatHintNote(name, acc) {
   const base = isAbcHint() ? (KANA_TO_ABC[name] || name) : name;
@@ -250,7 +255,8 @@ function savePrefs() {
     ledgerLvl: document.getElementById('opt-ledger-lvl').value,
     ledgerOnly: document.getElementById('opt-ledger-only').checked,
     acc: document.getElementById('opt-acc').checked,
-    ui
+    ui,
+    readySec: document.getElementById('opt-ready-sec').value
   }));
 }
 function applyUiMode(val) {
@@ -268,6 +274,7 @@ function applyPrefs(p) {
   document.getElementById('opt-ledger-lvl').value = p.ledgerLvl || '1';
   document.getElementById('opt-ledger-only').checked = !!p.ledgerOnly;
   document.getElementById('opt-acc').checked = !!p.acc;
+  document.getElementById('opt-ready-sec').value = ['5', '3', '0'].includes(String(p.readySec)) ? String(p.readySec) : '5';
   const ui = p.ui === 'kana' ? 'kana' : 'piano';
   document.querySelector(`input[name="ui-mode"][value="${ui}"]`).checked = true;
   document.body.classList.toggle('show-hints', !!p.study);
@@ -278,27 +285,40 @@ function loadPrefs() {
   if (p) { applyPrefs(p); return; }
   applyPrefs({ ...DEFAULT_PREFS, sound: localStorage.getItem('soundOn') !== '0', ledgerLvl: localStorage.getItem('ledgerLvl') || '1', ledgerOnly: localStorage.getItem('ledgerOnly') === '1' });
 }
+function syncReadyIfNeeded() {
+  if (!isTimeReady()) return false;
+  deck = []; startTimeAttack(); return true;
+}
 function onHintFmtChange() {
   renderNoteLabels(); savePrefs(); renderEarHint();
+  if (syncReadyIfNeeded()) return;
   if (activeTab === 'read' && currentQuestion && !countingDown && !timeEnded) drawStaff(currentQuestion);
+}
+function onReadySecChange() {
+  savePrefs();
+  syncReadyIfNeeded();
 }
 function resetPrefs() {
   if (!confirm('設定を初期値に戻しますか？（苦手・ベストは残ります）')) return;
   ['onpuPrefs', 'soundOn', 'ledgerLvl', 'ledgerOnly'].forEach(k => localStorage.removeItem(k));
   applyPrefs(DEFAULT_PREFS); savePrefs();
+  if (syncReadyIfNeeded()) return;
   if (activeTab === 'ear') { earDeck = []; nextEarQuestion(false); }
   else if (mode === 'weak' && currentQuestion && !countingDown) { setReadPrompt(); drawStaff(currentQuestion); }
   else { setReadPrompt(); resetDeck(); }
 }
 function onFilterChange() {
   syncAccClass(); savePrefs();
+  if (syncReadyIfNeeded()) return;
   if (activeTab === 'ear') { earDeck = []; nextEarQuestion(false); }
   else resetDeck();
 }
 function onLedgerChange() {
   const lvl = document.getElementById('opt-ledger-lvl');
   if (document.getElementById('opt-ledger-only').checked && lvl.value === '0') lvl.value = '1';
-  savePrefs(); resetDeck();
+  savePrefs();
+  if (syncReadyIfNeeded()) return;
+  resetDeck();
 }
 function playTone(midi, force) {
   if (!force && !document.getElementById('opt-sound').checked) return;
@@ -315,6 +335,7 @@ function nearestMidi(pitch, refMidi) {
 }
 document.querySelectorAll('input[name="ui-mode"]').forEach(r => r.addEventListener('change', e => {
   applyUiMode(e.target.value); savePrefs();
+  if (syncReadyIfNeeded()) return;
   if (activeTab === 'read' && !countingDown && !timeEnded && !document.getElementById('feedback').className) setReadPrompt();
 }));
 document.addEventListener('keydown', e => {
@@ -366,6 +387,12 @@ function renderEarHint() {
 }
 function updateWeakCount() { document.getElementById('weak-count').textContent = weakList.length; localStorage.setItem('weakNotes', JSON.stringify(weakList)); }
 function updateBest() { document.getElementById('best-label').textContent = `ベスト: ${bestScore}`; }
+function hideTimeResult() {
+  timeEnded = false;
+  document.getElementById('time-ready').classList.add('hidden');
+  document.getElementById('time-result').classList.add('hidden');
+  document.getElementById('staff').classList.toggle('hidden', activeTab !== 'read');
+}
 function resetBest() {
   if (!bestScore) return alert('ベスト記録はすでに 0 です。');
   if (!confirm(`ベスト記録（${bestScore}問）をリセットしますか？`)) return;
@@ -385,12 +412,13 @@ function toggleAcc(val) {
 function toggleStudy() {
   document.body.classList.toggle('show-hints', document.getElementById('opt-study').checked);
   savePrefs(); renderEarHint();
+  if (syncReadyIfNeeded()) return;
   if (activeTab === 'read' && currentQuestion && !countingDown && !timeEnded) drawStaff(currentQuestion);
 }
 function resetDeck() {
   deck = [];
   if (activeTab !== 'read' || mode === 'weak' || countingDown) return;
-  if (timeEnded) hideTimeResult();
+  if (mode === 'time' && timeEnded) return;
   nextQuestion();
 }
 function buildDeck() {
@@ -424,23 +452,40 @@ function finishTimeAttack() {
   fb.textContent = 'おつかれさま！'; fb.className = '';
 }
 function startTimeAttack() {
-  clearInterval(timerId); clearTimeout(nextTimerId); hideTimeResult(); mode = 'time'; score = 0; timeAttempts = 0; countingDown = true;
+  clearInterval(timerId); clearTimeout(nextTimerId); hideTimeResult();
+  mode = 'time'; score = 0; timeAttempts = 0; countingDown = false; timeEnded = true;
   document.getElementById('mode-label').textContent = 'タイムアタック';
   updateBest(); document.getElementById('best-label').classList.remove('hidden');
   const t = document.getElementById('timer'), fb = document.getElementById('feedback');
-  t.classList.remove('hidden'); updateScore();
-  let ready = 5;
+  t.classList.remove('hidden'); t.textContent = '残り: 30秒'; updateScore();
+  document.getElementById('staff').classList.add('hidden');
+  document.getElementById('time-ready').classList.remove('hidden');
+  fb.textContent = '「スタート」を押してね！'; fb.className = '';
+}
+function runTimeAttack30() {
+  countingDown = false; timeLeft = 30;
+  document.getElementById('timer').textContent = `残り: ${timeLeft}秒`;
+  const fb = document.getElementById('feedback');
+  fb.textContent = 'スタート！'; fb.className = '';
+  resetDeck();
+  timerId = setInterval(() => {
+    timeLeft--; document.getElementById('timer').textContent = `残り: ${timeLeft}秒`;
+    if (timeLeft <= 0) finishTimeAttack();
+  }, 1000);
+}
+function beginTimeAttack() {
+  clearInterval(timerId); clearTimeout(nextTimerId); hideTimeResult();
+  mode = 'time'; score = 0; timeAttempts = 0; updateScore();
+  let ready = Number(document.getElementById('opt-ready-sec').value);
+  if (ready <= 0) { runTimeAttack30(); return; }
+  countingDown = true;
+  const t = document.getElementById('timer'), fb = document.getElementById('feedback');
   t.textContent = `開始まで: ${ready}秒`; fb.textContent = '準備してね！'; fb.className = '';
   drawCountdown(ready);
   timerId = setInterval(() => {
     ready--;
     if (ready > 0) { t.textContent = `開始まで: ${ready}秒`; drawCountdown(ready); return; }
-    clearInterval(timerId); countingDown = false; timeLeft = 30;
-    t.textContent = `残り: ${timeLeft}秒`; fb.textContent = 'スタート！'; resetDeck();
-    timerId = setInterval(() => {
-      timeLeft--; t.textContent = `残り: ${timeLeft}秒`;
-      if (timeLeft <= 0) finishTimeAttack();
-    }, 1000);
+    clearInterval(timerId); runTimeAttack30();
   }, 1000);
 }
 function startWeakMode() {
