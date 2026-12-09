@@ -186,7 +186,7 @@ const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function isAbcHint() { return document.getElementById('opt-hint-fmt').value === 'abc'; }
 function readPromptText() {
   const ui = document.querySelector('input[name="ui-mode"]:checked').value;
-  return ui === 'kana' ? '「文字」を押してね！' : '「鍵盤」押してね！';
+  return ui === 'kana' ? '「文字」を押してね！' : '「鍵盤」を押してね！';
 }
 function setReadPrompt() {
   const fb = document.getElementById('feedback');
