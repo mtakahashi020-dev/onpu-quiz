@@ -238,7 +238,7 @@ function renderNoteLabels() {
   });
   const arp = document.getElementById('opt-base-mode').value === 'arp';
 　document.getElementById('btn-base-c').textContent = arp
-  ? (abc ? '🎹 CEGC' : '🎹 ドミソド')
+  ? (abc ? '🎹  CEGC ' : '🎹 ドミソド')
   : (abc ? '🎹 基準のC' : '🎹 基準のド');
 }
 function toggleSettings(open) { document.getElementById('settings-modal').classList.toggle('hidden', !open); }
