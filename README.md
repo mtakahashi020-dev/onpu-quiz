@@ -3,7 +3,7 @@
 ブラウザだけで動く、単一 HTML 構成の譜読み・音階当て練習アプリです。  
 外部ライブラリや音源ファイルを使わず、オフラインでも動作します。
 
-🔗 **デモ**: `https://<username>.github.io/<repo>/`
+🔗 **デモ**: `https://mtakahashi020-dev.github.io/onpu-quiz/`
 
 ## 主な機能
 
