@@ -18,7 +18,8 @@
   .mode-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   .tabs + .mode-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tabs + .mode-row .action-btn { padding: 9px 4px; font-size: 0.78rem; white-space: nowrap; }
-  .tabs + .mode-row .action-btn.hidden { display: none; }
+  .tabs + .mode-row .action-btn:last-child { grid-column: 4; }
+  @media (max-width: 420px) { .tabs + .mode-row .lbl-long { display: none; } }
   .settings { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; font-size: 0.88rem; margin-bottom: 10px; }
   .settings label { background: #eef2f5; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
   .settings label.highlight { background: #e8f6f3; border: 1px solid #a3e4d7; font-weight: bold; }
@@ -71,8 +72,8 @@
   </div>
   <div class="mode-row">
     <button id="btn-normal" class="action-btn" onclick="startNormal()">通常練習</button>
-    <button id="btn-time" class="action-btn" style="background:#e67e22;" onclick="startTimeAttack()">⏱ 30秒アタック</button>
-    <button id="btn-weak" class="action-btn" style="background:#9b59b6;" onclick="startWeakMode()">🔥 苦手 (<span id="weak-count">0</span>)</button>
+    <button id="btn-time" class="action-btn" style="background:#e67e22;" onclick="startTimeAttack()">⏱ 30秒<span class="lbl-long">アタック</span></button>
+    <button id="btn-weak" class="action-btn" style="background:#9b59b6;" onclick="startWeakMode()">🔥 苦手<span class="lbl-long"> (<span id="weak-count">0</span>)</span></button>
     <button class="action-btn" style="background:#34495e;" onclick="toggleSettings(true)">⚙ 設定</button>
   </div>
 </div>
