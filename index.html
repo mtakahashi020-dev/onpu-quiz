@@ -83,7 +83,11 @@
       <label><input type="checkbox" id="opt-sound" checked onchange="savePrefs()"> 🔊 音あり</label>
       <label>音色 <select id="opt-tone" onchange="savePrefs()">
         <option value="piano" selected>ピアノ風</option>
-        <option value="simple">電子音</option>
+        <option value="simple">今の音</option>
+      </select></label>
+      <label>基準音 <select id="opt-base-mode" onchange="savePrefs()">
+        <option value="single" selected>ド単音</option>
+        <option value="arp">ド→ミ→ソ→ド</option>
       </select></label>
     </div>
     <div class="settings">
@@ -184,6 +188,7 @@ const EAR_ABC = ['C','♯C / ♭D','D','♯D / ♭E','E','F','♯F / ♭G','G','
 const KEY_HINT_KANA = { 0:['ド','♯シ'], 1:'♯ド<br>♭レ', 2:['レ'], 3:'♯レ<br>♭ミ', 4:['ミ','♭ファ'], 5:['ファ','♯ミ'], 6:'♯ファ<br>♭ソ', 7:['ソ'], 8:'♯ソ<br>♭ラ', 9:['ラ'], 10:'♯ラ<br>♭シ', 11:['シ','♭ド'] };
 const KEY_HINT_ABC = { 0:['C','♯B'], 1:'♯C<br>♭D', 2:['D'], 3:'♯D<br>♭E', 4:['E','♭F'], 5:['F','♯E'], 6:'♯F<br>♭G', 7:['G'], 8:'♯G<br>♭A', 9:['A'], 10:'♯A<br>♭B', 11:['B','♭C'] };
 const PIANO_PARTS = [[1, 'triangle', 0.28, 1.35], [2, 'sine', 0.09, 0.72], [3, 'sine', 0.04, 0.42], [4, 'sine', 0.018, 0.24]];
+const BASE_ARP =;
 function ledgerLevel(s) {
   if (s <= -2) return Math.floor(-s / 2);
   if (s >= 10) return Math.floor((s - 8) / 2);
@@ -198,8 +203,8 @@ function buildClef(clef, baseIdx, baseMidi, minStep, maxStep) {
   return arr;
 }
 const NOTES_DATA = [...buildClef('treble', 2, 60, -8, 16), ...buildClef('bass', 4, 36, -8, 16)];
-const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, tone: 'piano', treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
-let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, earScore = 0;
+const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, tone: 'piano', baseMode: 'single', treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
+let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, earScore = 0, baseTimers = [];
 let currentQuestion = null, lastNoteKey = '', deck = [], score = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
 let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
 let bestScore = Number(localStorage.getItem('timeBest') || 0);
@@ -250,6 +255,7 @@ function savePrefs() {
     hintFmt: document.getElementById('opt-hint-fmt').value,
     sound: document.getElementById('opt-sound').checked,
     tone: document.getElementById('opt-tone').value,
+    baseMode: document.getElementById('opt-base-mode').value,
     treble: document.getElementById('opt-treble').checked,
     bass: document.getElementById('opt-bass').checked,
     line: document.getElementById('opt-line').checked,
@@ -269,6 +275,7 @@ function applyPrefs(p) {
   document.getElementById('opt-hint-fmt').value = p.hintFmt === 'abc' ? 'abc' : 'kana';
   document.getElementById('opt-sound').checked = p.sound !== false;
   document.getElementById('opt-tone').value = p.tone === 'simple' ? 'simple' : 'piano';
+  document.getElementById('opt-base-mode').value = p.baseMode === 'arp' ? 'arp' : 'single';
   document.getElementById('opt-treble').checked = p.treble !== false;
   document.getElementById('opt-bass').checked = p.bass !== false;
   document.getElementById('opt-line').checked = p.line !== false;
@@ -372,8 +379,10 @@ document.addEventListener('keydown', e => {
   const keyMap = { '1':0, '2':1, '3':2, '4':3, '5':4, '6':5, '7':6, '8':7, '9':8, '0':9, '-':10, '^':11, '=':11 };
   if (e.key in keyMap) { e.preventDefault(); answer(keyMap[e.key]); }
 });
+function stopBaseArp() { baseTimers.forEach(clearTimeout); baseTimers = []; }
 function switchTab(tab) {
   activeTab = tab;
+  stopBaseArp();
   clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false;
   hideTimeResult();
   document.getElementById('tab-read').classList.toggle('active', tab === 'read');
@@ -407,8 +416,12 @@ function nextEarQuestion(play) {
   renderEarHint();
   if (play) playTone(earQ.midi, true);
 }
-function replayEar() { if (earQ) playTone(earQ.midi, true); }
-function playBaseC() { playTone(60, true); }
+function replayEar() { stopBaseArp(); if (earQ) playTone(earQ.midi, true); }
+function playBaseC() {
+  stopBaseArp();
+  if (document.getElementById('opt-base-mode').value !== 'arp') { playTone(60, true); return; }
+  baseTimers = BASE_ARP.map((m, i) => setTimeout(() => playTone(m, true), i * 240));
+}
 function renderEarHint() {
   const names = isAbcHint() ? EAR_ABC : EAR_KANA;
   document.getElementById('ear-hint').textContent = (earQ && document.getElementById('opt-study').checked) ? names[earQ.pitch] : '';
