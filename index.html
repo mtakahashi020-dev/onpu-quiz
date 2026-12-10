@@ -127,7 +127,7 @@
 <div class="card">
   <div class="status-bar">
     <span id="mode-label">通常練習</span>
-    <span id="score-label">正解: 0</span>
+    <span id="score-label">連続: 0</span>
     <span id="best-label" class="hidden">ベスト: 0</span>
     <span id="timer" class="hidden">残り: 30秒</span>
   </div>
@@ -210,8 +210,8 @@ function buildClef(clef, baseIdx, baseMidi, minStep, maxStep) {
 }
 const NOTES_DATA = [...buildClef('treble', 2, 60, -8, 16), ...buildClef('bass', 4, 36, -8, 16)];
 const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, tone: 'piano', baseMode: 'single', treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
-let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, earScore = 0, baseTimers = [];
-let currentQuestion = null, lastNoteKey = '', deck = [], score = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
+let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, baseTimers = [];
+let currentQuestion = null, lastNoteKey = '', deck = [], streak = 0, timeScore = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
 let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
 let bestScore = Number(localStorage.getItem('timeBest') || 0);
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -401,7 +401,7 @@ function switchTab(tab) {
   document.getElementById('staff').classList.toggle('hidden', tab !== 'read');
   document.getElementById('ear-box').classList.toggle('hidden', tab !== 'ear');
   if (tab === 'read') { startNormal(); return; }
-  earScore = 0; earDeck = []; lastEarPitch = -1;
+  streak = 0; earDeck = []; lastEarPitch = -1;
   document.getElementById('mode-label').textContent = '音階当て';
   document.getElementById('best-label').classList.add('hidden');
   document.getElementById('timer').classList.add('hidden');
@@ -488,14 +488,14 @@ function drawCountdown(sec) {
   ctx.fillStyle = '#e67e22'; ctx.font = 'bold 72px sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(sec, 160, 145); ctx.textAlign = 'start';
 }
-function startNormal() { clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'normal'; document.body.classList.remove('time-mode'); score = 0; document.getElementById('mode-label').textContent = '通常練習'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); resetDeck(); }
+function startNormal() { clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'normal'; document.body.classList.remove('time-mode'); streak = 0; document.getElementById('mode-label').textContent = '通常練習'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); resetDeck(); }
 function finishTimeAttack() {
   clearInterval(timerId); clearTimeout(nextTimerId); timeEnded = true;
-  const isNew = score > bestScore;
-  if (isNew) { bestScore = score; localStorage.setItem('timeBest', bestScore); updateBest(); }
-  const rate = timeAttempts ? Math.round((score / timeAttempts) * 100) : 0;
-  document.getElementById('res-score').textContent = `正解数: ${score}問`;
-  document.getElementById('res-acc').textContent = `正答率: ${rate}% (${score} / ${timeAttempts})`;
+  const isNew = timeScore > bestScore;
+  if (isNew) { bestScore = timeScore; localStorage.setItem('timeBest', bestScore); updateBest(); }
+  const rate = timeAttempts ? Math.round((timeScore / timeAttempts) * 100) : 0;
+  document.getElementById('res-score').textContent = `正解数: ${timeScore}問`;
+  document.getElementById('res-acc').textContent = `正答率: ${rate}% (${timeScore} / ${timeAttempts})`;
   document.getElementById('res-sub').textContent = isNew ? '🎉 自己ベスト更新！' : `ベスト: ${bestScore}問`;
   document.getElementById('staff').classList.add('hidden');
   document.getElementById('time-result').classList.remove('hidden');
@@ -504,7 +504,7 @@ function finishTimeAttack() {
 }
 function startTimeAttack() {
   clearInterval(timerId); clearTimeout(nextTimerId); hideTimeResult();
-  mode = 'time'; document.body.classList.add('time-mode'); score = 0; timeAttempts = 0; countingDown = false; timeEnded = true;
+  mode = 'time'; document.body.classList.add('time-mode'); streak = 0; timeScore = 0; timeAttempts = 0; countingDown = false; timeEnded = true;
   document.getElementById('mode-label').textContent = 'タイムアタック';
   updateBest(); document.getElementById('best-label').classList.remove('hidden');
   const t = document.getElementById('timer'), fb = document.getElementById('feedback');
@@ -526,7 +526,7 @@ function runTimeAttack30() {
 }
 function beginTimeAttack() {
   clearInterval(timerId); clearTimeout(nextTimerId); hideTimeResult();
-  mode = 'time'; score = 0; timeAttempts = 0; updateScore();
+  mode = 'time'; streak = 0; timeScore = 0; timeAttempts = 0; updateScore();
   let ready = 3;
   countingDown = true;
   const t = document.getElementById('timer'), fb = document.getElementById('feedback');
@@ -540,9 +540,9 @@ function beginTimeAttack() {
 }
 function startWeakMode() {
   if (!weakList.length) return alert('苦手リストは空です！');
-  clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'weak'; document.body.classList.remove('time-mode'); score = 0; document.getElementById('mode-label').textContent = '苦手克服'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); nextQuestion();
+  clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'weak'; document.body.classList.remove('time-mode'); streak = 0; document.getElementById('mode-label').textContent = '苦手克服'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); nextQuestion();
 }
-function updateScore() { document.getElementById('score-label').textContent = `正解: ${activeTab === 'ear' ? earScore : score}`; }
+function updateScore() { document.getElementById('score-label').textContent = `連続: ${streak}`; }
 function nextQuestion() {
   clearTimeout(nextTimerId);
   selectedAcc = 0; document.getElementById('btn-flat').classList.remove('active'); document.getElementById('btn-sharp').classList.remove('active');
@@ -565,8 +565,8 @@ function answer(pitch) {
     if (!earQ) return;
     playTone(60 + pitch, true); clearTimeout(nextTimerId);
     const ans = (isAbcHint() ? EAR_ABC : EAR_KANA)[earQ.pitch];
-    if (pitch === earQ.pitch) { earScore++; updateScore(); fb.textContent = `⭕ 正解！ (${ans})`; fb.className = 'correct'; nextTimerId = setTimeout(() => nextEarQuestion(true), 650); }
-    else { fb.textContent = '❌ もう一回聴いてみて'; fb.className = 'wrong'; }
+    if (pitch === earQ.pitch) { streak++; updateScore(); fb.textContent = `⭕ 正解！ (${ans})`; fb.className = 'correct'; nextTimerId = setTimeout(() => nextEarQuestion(true), 650); }
+    else { streak = 0; updateScore(); fb.textContent = '❌ もう一回聴いてみて'; fb.className = 'wrong'; }
     return;
   }
   if (countingDown || timeEnded || !currentQuestion) return;
@@ -576,13 +576,15 @@ function answer(pitch) {
   const name = formatHintNote(currentQuestion.name, currentQuestion.acc);
   clearTimeout(nextTimerId);
   if (pitch === target) {
-    score++; updateScore(); fb.textContent = `⭕ 正解！ (${name})`; fb.className = 'correct';
+    streak++; if (mode === 'time') timeScore++;
+    updateScore(); fb.textContent = `⭕ 正解！ (${name})`; fb.className = 'correct';
     if (mode === 'weak') {
       weakList = weakList.filter(w => !(w.clef === currentQuestion.clef && w.step === currentQuestion.step && w.acc === currentQuestion.acc));
       updateWeakCount(); if (!weakList.length) { nextTimerId = setTimeout(() => { alert('すべて克服しました！'); startNormal(); }, 500); return; }
     }
     nextTimerId = setTimeout(nextQuestion, mode === 'time' ? 200 : 600);
   } else {
+    streak = 0; updateScore();
     fb.textContent = `❌ 正解は「${name}」`; fb.className = 'wrong';
     if (!weakList.some(w => w.clef === currentQuestion.clef && w.step === currentQuestion.step && w.acc === currentQuestion.acc)) { weakList.push(currentQuestion); updateWeakCount(); }
     if (mode === 'time') nextTimerId = setTimeout(nextQuestion, 650);
