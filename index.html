@@ -56,7 +56,7 @@
   .black-key .key-name { font-size: 0.56rem; line-height: 1.15; font-weight: bold; color: #a3e4d7; }
   .black-key small { font-size: 0.65rem; opacity: 0.85; margin-top: 2px; }
   .bk-cs { left: 9%; } .bk-ds { left: 23.3%; } .bk-fs { left: 51.8%; } .bk-gs { left: 66.1%; } .bk-as { left: 80.4%; }
-  body:not(.show-hints) .key-name, body:not(.show-acc) .black-key .key-name, body:not(.show-acc) .enh-wrap, body:not(.show-acc) .acc-row { display: none; }
+  body:not(.show-hints) .key-name, body.time-mode .key-name, body:not(.show-acc) .black-key .key-name, body:not(.show-acc) .enh-wrap, body:not(.show-acc) .acc-row { display: none; }
   .action-btn { background: #2ecc71; color: white; border: none; padding: 9px 12px; font-size: 0.9rem; border-radius: 8px; cursor: pointer; font-weight: bold; }
   .hidden { display: none !important; }
   .key-hint { font-size: 0.76rem; color: #7f8c8d; margin-top: 10px; line-height: 1.4; }
@@ -394,6 +394,7 @@ function switchTab(tab) {
   stopBaseArp();
   clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false;
   hideTimeResult();
+  document.body.classList.remove('time-mode');
   document.getElementById('tab-read').classList.toggle('active', tab === 'read');
   document.getElementById('tab-ear').classList.toggle('active', tab === 'ear');
   ['btn-normal', 'btn-time', 'btn-weak'].forEach(id => document.getElementById(id).classList.toggle('hidden', tab !== 'read'));
@@ -487,7 +488,8 @@ function drawCountdown(sec) {
   ctx.fillStyle = '#e67e22'; ctx.font = 'bold 72px sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(sec, 160, 145); ctx.textAlign = 'start';
 }
-function startNormal() { clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'normal'; score = 0; document.getElementById('mode-label').textContent = '通常練習'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); resetDeck(); }
+function startNormal() { clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'normal'; document.body.classList.remove('time-mode'); score = 0; document.getElementById('mode-label').textContent = '通常練習'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); resetDeck(); }
+document.getElementById('mode-label').textContent = '通常練習'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); resetDeck(); }
 function finishTimeAttack() {
   clearInterval(timerId); clearTimeout(nextTimerId); timeEnded = true;
   const isNew = score > bestScore;
@@ -503,7 +505,7 @@ function finishTimeAttack() {
 }
 function startTimeAttack() {
   clearInterval(timerId); clearTimeout(nextTimerId); hideTimeResult();
-  mode = 'time'; score = 0; timeAttempts = 0; countingDown = false; timeEnded = true;
+  mode = 'time'; document.body.classList.add('time-mode'); score = 0; timeAttempts = 0; countingDown = false; timeEnded = true;
   document.getElementById('mode-label').textContent = 'タイムアタック';
   updateBest(); document.getElementById('best-label').classList.remove('hidden');
   const t = document.getElementById('timer'), fb = document.getElementById('feedback');
@@ -539,7 +541,8 @@ function beginTimeAttack() {
 }
 function startWeakMode() {
   if (!weakList.length) return alert('苦手リストは空です！');
-  clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'weak'; score = 0; document.getElementById('mode-label').textContent = '苦手克服'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); nextQuestion();
+  clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'weak'; document.body.classList.remove('time-mode');
+ score = 0; document.getElementById('mode-label').textContent = '苦手克服'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); nextQuestion();
 }
 function updateScore() { document.getElementById('score-label').textContent = `正解: ${activeTab === 'ear' ? earScore : score}`; }
 function nextQuestion() {
@@ -602,7 +605,7 @@ function drawStaff(q) {
   ctx.lineWidth = 2; ctx.beginPath();
   if (q.step < 4) { ctx.moveTo(nx + 8, ny); ctx.lineTo(nx + 8, ny - 42); } else { ctx.moveTo(nx - 8, ny); ctx.lineTo(nx - 8, ny + 42); }
   ctx.stroke();
-  if (document.getElementById('opt-study').checked) {
+  if (document.getElementById('opt-study').checked && mode !== 'time') {
     const label = formatHintNote(q.name, q.acc);
     const labelY = Math.max(ny + (q.step >= 4 ? 64 : 26), by + 56);
     ctx.fillStyle = '#0e6251'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
