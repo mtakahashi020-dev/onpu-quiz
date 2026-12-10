@@ -85,7 +85,7 @@
         <option value="piano" selected>ピアノ風</option>
         <option value="simple">今の音</option>
       </select></label>
-      <label>基準音 <select id="opt-base-mode" onchange="savePrefs()">
+      <label>基準音 <select id="opt-base-mode" onchange="savePrefs();renderNoteLabels()">
         <option value="single" selected>ド単音</option>
         <option value="arp">ド→ミ→ソ→ド</option>
       </select></label>
@@ -236,7 +236,10 @@ function renderNoteLabels() {
   document.querySelectorAll('#kana-ui .nb-lbl').forEach((el, i) => {
     el.textContent = abc ? SCALE[i][3] : SCALE[i][1];
   });
-  document.getElementById('btn-base-c').textContent = abc ? '🎹 基準のC' : '🎹 基準のド';
+  const arp = document.getElementById('opt-base-mode').value === 'arp';
+　document.getElementById('btn-base-c').textContent = arp
+  ? (abc ? '🎹 C→E→G→C' : '🎹 ド→ミ→ソ→ド')
+  : (abc ? '🎹 基準のC' : '🎹 基準のド');
 }
 function toggleSettings(open) { document.getElementById('settings-modal').classList.toggle('hidden', !open); }
 function syncAccClass() {
