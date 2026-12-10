@@ -243,9 +243,9 @@ function renderNoteLabels() {
     el.textContent = abc ? SCALE[i][3] : SCALE[i][1];
   });
   const arp = document.getElementById('opt-base-mode').value === 'arp';
-　document.getElementById('btn-base-c').textContent = arp
-  ? (abc ? '🎹 C→E→G→C' : '🎹 ド→ミ→ソ→ド')
-  : (abc ? '🎹 基準のC' : '🎹 基準のド');
+  document.getElementById('btn-base-c').textContent = arp
+    ? (abc ? '🎹 C→E→G→C' : '🎹 ド→ミ→ソ→ド')
+    : (abc ? '🎹 基準のC' : '🎹 基準のド');
 }
 function toggleSettings(open) { document.getElementById('settings-modal').classList.toggle('hidden', !open); }
 function syncAccClass() {
@@ -489,7 +489,6 @@ function drawCountdown(sec) {
   ctx.fillText(sec, 160, 145); ctx.textAlign = 'start';
 }
 function startNormal() { clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'normal'; document.body.classList.remove('time-mode'); score = 0; document.getElementById('mode-label').textContent = '通常練習'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); resetDeck(); }
-document.getElementById('mode-label').textContent = '通常練習'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); resetDeck(); }
 function finishTimeAttack() {
   clearInterval(timerId); clearTimeout(nextTimerId); timeEnded = true;
   const isNew = score > bestScore;
@@ -541,8 +540,7 @@ function beginTimeAttack() {
 }
 function startWeakMode() {
   if (!weakList.length) return alert('苦手リストは空です！');
-  clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'weak'; document.body.classList.remove('time-mode');
- score = 0; document.getElementById('mode-label').textContent = '苦手克服'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); nextQuestion();
+  clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'weak'; document.body.classList.remove('time-mode'); score = 0; document.getElementById('mode-label').textContent = '苦手克服'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); nextQuestion();
 }
 function updateScore() { document.getElementById('score-label').textContent = `正解: ${activeTab === 'ear' ? earScore : score}`; }
 function nextQuestion() {
