@@ -188,7 +188,7 @@ const EAR_ABC = ['C','♯C / ♭D','D','♯D / ♭E','E','F','♯F / ♭G','G','
 const KEY_HINT_KANA = { 0:['ド','♯シ'], 1:'♯ド<br>♭レ', 2:['レ'], 3:'♯レ<br>♭ミ', 4:['ミ','♭ファ'], 5:['ファ','♯ミ'], 6:'♯ファ<br>♭ソ', 7:['ソ'], 8:'♯ソ<br>♭ラ', 9:['ラ'], 10:'♯ラ<br>♭シ', 11:['シ','♭ド'] };
 const KEY_HINT_ABC = { 0:['C','♯B'], 1:'♯C<br>♭D', 2:['D'], 3:'♯D<br>♭E', 4:['E','♭F'], 5:['F','♯E'], 6:'♯F<br>♭G', 7:['G'], 8:'♯G<br>♭A', 9:['A'], 10:'♯A<br>♭B', 11:['B','♭C'] };
 const PIANO_PARTS = [[1, 'triangle', 0.28, 1.35], [2, 'sine', 0.09, 0.72], [3, 'sine', 0.04, 0.42], [4, 'sine', 0.018, 0.24]];
-const BASE_ARP =;
+const BASE_ARP = new Int16Array([60, 64, 67, 72]);
 function ledgerLevel(s) {
   if (s <= -2) return Math.floor(-s / 2);
   if (s >= 10) return Math.floor((s - 8) / 2);
