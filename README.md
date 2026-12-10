@@ -27,7 +27,7 @@
 ## 使い方
 
 1. https://mtakahashi020-dev.github.io/onpu-quiz/ をブラウザで開く（ビルド不要）
-2. 手元で動かす場合は `index.html` を保存して開く（ビルド不要）
+2. 手元で動かす場合は index.html を保存して開く（ビルド不要）
 3. iPhone / iPad では Safari の「ホーム画面に追加」でアプリ風に起動可能
 
 ## データ保存
