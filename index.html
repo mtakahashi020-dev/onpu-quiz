@@ -29,6 +29,8 @@
   canvas { background: #fff; border: 1px solid #ddd; border-radius: 8px; max-width: 100%; }
   .ear-box { min-height: 250px; padding: 16px 12px; border: 1px solid #ddd; border-radius: 8px; background: #fafcfb; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; gap: 10px; }
   .ear-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  #ear-box .ear-actions { flex-direction: column; align-items: stretch; width: min(220px, 100%); }
+  #ear-box .ear-actions .action-btn { width: 100%; box-sizing: border-box; }
   .ear-hint { font-size: 1.5rem; font-weight: bold; color: #0e6251; margin-top: 4px; }
   .ear-hint:empty { display: none; }
   .res-score { font-size: 1.6rem; font-weight: bold; color: #2c3e50; }
@@ -238,7 +240,7 @@ function renderNoteLabels() {
   });
   const arp = document.getElementById('opt-base-mode').value === 'arp';
 　document.getElementById('btn-base-c').textContent = arp
-  ? (abc ? '🎹  CEGC ' : '🎹 ドミソド')
+  ? (abc ? '🎹 C→E→G→C' : '🎹 ド→ミ→ソ→ド')
   : (abc ? '🎹 基準のC' : '🎹 基準のド');
 }
 function toggleSettings(open) { document.getElementById('settings-modal').classList.toggle('hidden', !open); }
