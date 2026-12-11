@@ -20,13 +20,17 @@
   .tabs + .mode-row .action-btn { padding: 9px 4px; font-size: 0.78rem; white-space: nowrap; }
   .tabs + .mode-row .action-btn:last-child { grid-column: 4; }
   @media (max-width: 420px) { .tabs + .mode-row .lbl-long { display: none; } }
-  .settings { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; font-size: 0.88rem; margin-bottom: 10px; }
+  .sec-title { text-align: left; font-size: 0.82rem; font-weight: bold; color: #5d6d7e; border-bottom: 1px solid #eef2f5; padding-bottom: 4px; margin: 12px 0 8px; }
+  .sec-title:first-of-type { margin-top: 4px; }
+  .settings { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; font-size: 0.88rem; margin-bottom: 8px; }
   .settings label { background: #eef2f5; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
   .settings label.highlight { background: #e8f6f3; border: 1px solid #a3e4d7; font-weight: bold; }
   .settings select { font-size: 0.86rem; border: none; background: transparent; color: #333; cursor: pointer; }
+  .reset-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 14px; }
+  .reset-list .action-btn { width: 100%; padding: 10px; }
   .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; padding: 12px; z-index: 20; }
   .modal { background: #fff; width: 100%; max-width: 440px; max-height: 88vh; overflow-y: auto; border-radius: 14px; padding: 14px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
-  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: bold; font-size: 1.05rem; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: bold; font-size: 1.05rem; }
   .close-btn { border: none; background: #eef2f5; border-radius: 8px; padding: 6px 11px; font-size: 0.95rem; cursor: pointer; }
   .status-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-around; font-weight: bold; font-size: 1rem; margin-bottom: 10px; }
   #timer { color: #e74c3c; } #best-label { color: #d35400; }
@@ -58,6 +62,7 @@
   .bk-cs { left: 9%; } .bk-ds { left: 23.3%; } .bk-fs { left: 51.8%; } .bk-gs { left: 66.1%; } .bk-as { left: 80.4%; }
   body:not(.show-hints) .key-name, body.time-mode .key-name, body:not(.show-acc) .black-key .key-name, body:not(.show-acc) .enh-wrap, body:not(.show-acc) .acc-row { display: none; }
   body.time-mode #score-label { display: none; }
+  body.ear-mode .read-only-opt { display: none; }
   .action-btn { background: #2ecc71; color: white; border: none; padding: 9px 12px; font-size: 0.9rem; border-radius: 8px; cursor: pointer; font-weight: bold; }
   .hidden { display: none !important; }
   .key-hint { font-size: 0.76rem; color: #7f8c8d; margin-top: 10px; line-height: 1.4; }
@@ -81,53 +86,64 @@
 <div id="settings-modal" class="modal-bg hidden" onclick="if(event.target===this)toggleSettings(false)">
   <div class="modal">
     <div class="modal-head"><span>⚙ 設定</span><button class="close-btn" onclick="toggleSettings(false)">✕</button></div>
+    
+    <div class="sec-title">🎨 表示・入力</div>
     <div class="settings">
       <label class="highlight"><input type="checkbox" id="opt-study" onchange="toggleStudy()"> 📖 暗記ヒント</label>
       <label>表記 <select id="opt-hint-fmt" onchange="onHintFmtChange()">
         <option value="kana" selected>ドレミ</option>
         <option value="abc">ABC</option>
       </select></label>
-      <label><input type="checkbox" id="opt-sound" checked onchange="savePrefs()"> 🔊 音あり</label>
-      <label>音色 <select id="opt-tone" onchange="savePrefs()">
-        <option value="piano" selected>ピアノ</option>
-        <option value="simple">電子音</option>
-      </select></label>
-      <label>基準音 <select id="opt-base-mode" onchange="savePrefs();renderNoteLabels()">
-        <option value="single" selected>ド単音</option>
-        <option value="arp">ド→ミ→ソ→ド</option>
-      </select></label>
-    </div>
-    <div class="settings">
-      <label><input type="checkbox" id="opt-treble" checked onchange="onFilterChange()"> ト音記号</label>
-      <label><input type="checkbox" id="opt-bass" checked onchange="onFilterChange()"> ヘ音記号</label>
-      <label><input type="checkbox" id="opt-line" checked onchange="onFilterChange()"> 線の音</label>
-      <label><input type="checkbox" id="opt-space" checked onchange="onFilterChange()"> 間の音</label>
-    </div>
-    <div class="settings">
-      <label>加線 <select id="opt-ledger-lvl" onchange="onLedgerChange()">
-        <option value="0">なし</option>
-        <option value="1" selected>1本まで</option>
-        <option value="2">2本まで</option>
-        <option value="3">3本〜(最大)</option>
-      </select></label>
-      <label><input type="checkbox" id="opt-ledger-only" onchange="onLedgerChange()"> 加線だけ</label>
       <label><input type="checkbox" id="opt-acc" onchange="onFilterChange()"> ♯ / ♭</label>
     </div>
     <div class="settings">
       <label><input type="radio" name="ui-mode" value="piano" checked> 🎹 鍵盤</label>
       <label><input type="radio" name="ui-mode" value="kana"> 🔤 文字</label>
     </div>
-    <div class="mode-row" style="margin-bottom:10px;">
+
+    <div class="sec-title">🔊 サウンド</div>
+    <div class="settings">
+      <label><input type="checkbox" id="opt-sound" checked onchange="savePrefs()"> 🔊 音あり</label>
+      <label>音色 <select id="opt-tone" onchange="savePrefs()">
+        <option value="piano" selected>ピアノ</option>
+        <option value="simple">電子音</option>
+      </select></label>
+      <label>基準音 <select id="opt-base-mode" onchange="savePrefs();renderNoteLabels()">
+        <option value="single" selected>単音（ド）</option>
+        <option value="arp">和音（ドミソド）</option>
+      </select></label>
+    </div>
+
+    <div class="sec-title read-only-opt">🎼 出題範囲（譜読み）</div>
+    <div class="settings read-only-opt">
+      <label><input type="checkbox" id="opt-treble" checked onchange="onFilterChange()"> ト音記号</label>
+      <label><input type="checkbox" id="opt-bass" checked onchange="onFilterChange()"> ヘ音記号</label>
+      <label><input type="checkbox" id="opt-line" checked onchange="onFilterChange()"> 線の音</label>
+      <label><input type="checkbox" id="opt-space" checked onchange="onFilterChange()"> 間の音</label>
+    </div>
+    <div class="settings read-only-opt">
+      <label>加線 <select id="opt-ledger-lvl" onchange="onLedgerChange()">
+        <option value="0">なし（五線内のみ）</option>
+        <option value="1" selected>1本まで</option>
+        <option value="2">2本まで</option>
+        <option value="3">すべて</option>
+      </select></label>
+      <label><input type="checkbox" id="opt-ledger-only" onchange="onLedgerChange()"> 加線のみ出題</label>
+    </div>
+
+    <div class="sec-title">🗑 データ管理</div>
+    <div class="reset-list">
       <button class="action-btn" style="background:#5d6d7e;" onclick="resetPrefs()">↩ 設定を初期化</button>
       <button class="action-btn" style="background:#7f8c8d;" onclick="resetWeakList()">🗑 苦手リセット</button>
       <button class="action-btn" style="background:#95a5a6;" onclick="resetBest()">🗑 ベストリセット</button>
     </div>
-    <button class="action-btn" style="background:#34495e;width:100%;" onclick="toggleSettings(false)">閉じる</button>
+    
+    <button class="action-btn" style="background:#34495e;width:100%;padding:10px;" onclick="toggleSettings(false)">閉じる</button>
   </div>
 </div>
 <div id="msg-modal" class="modal-bg hidden" style="z-index:30;" onclick="if(event.target===this)closeMsgModal()">
   <div class="modal" style="max-width:320px;padding:20px 16px;">
-    <div id="msg-text" style="font-size:1.1rem;font-weight:bold;margin-bottom:16px;line-height:1.5;"></div>
+    <div id="msg-text" style="font-size:1.1rem;font-weight:bold;margin-bottom:16px;line-height:1.5;white-space:pre-line;"></div>
     <div id="msg-btns" style="display:flex;gap:8px;">
       <button id="msg-cancel" class="action-btn hidden" style="background:#95a5a6;flex:1;font-size:0.95rem;padding:10px;" onclick="closeMsgModal()">キャンセル</button>
       <button id="msg-ok" class="action-btn" style="background:#2ecc71;flex:1;font-size:0.95rem;padding:10px;" onclick="confirmMsgModal()">OK</button>
@@ -338,7 +354,7 @@ function onHintFmtChange() {
   if (activeTab === 'read' && currentQuestion && !countingDown && !timeEnded) drawStaff(currentQuestion);
 }
 function resetPrefs() {
-  showMsg('設定を初期値に戻しますか？（苦手・ベストは残ります）', () => {
+  showMsg('設定を初期値に戻しますか？\n（苦手・ベストは残ります）', () => {
     ['onpuPrefs', 'soundOn', 'ledgerLvl', 'ledgerOnly'].forEach(k => localStorage.removeItem(k));
     applyPrefs(DEFAULT_PREFS); savePrefs();
     if (syncReadyIfNeeded()) return;
@@ -427,6 +443,7 @@ function switchTab(tab) {
   clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false;
   hideTimeResult();
   document.body.classList.remove('time-mode');
+  document.body.classList.toggle('ear-mode', tab === 'ear');
   document.getElementById('tab-read').classList.toggle('active', tab === 'read');
   document.getElementById('tab-ear').classList.toggle('active', tab === 'ear');
   ['btn-normal', 'btn-time', 'btn-weak'].forEach(id => document.getElementById(id).classList.toggle('hidden', tab !== 'read'));
