@@ -60,6 +60,10 @@
   .black-key .key-name { font-size: 0.56rem; line-height: 1.15; font-weight: bold; color: #a3e4d7; }
   .black-key small { font-size: 0.65rem; opacity: 0.85; margin-top: 2px; }
   .bk-cs { left: 9%; } .bk-ds { left: 23.3%; } .bk-fs { left: 51.8%; } .bk-gs { left: 66.1%; } .bk-as { left: 80.4%; }
+  .hw-box { background: #eef2f5; border-radius: 10px; padding: 16px; margin: 10px auto 5px; max-width: 390px; border: 2px dashed #bdc3c7; }
+  .hw-status { font-size: 1.05rem; font-weight: bold; color: #2c3e50; margin-bottom: 6px; }
+  .hw-note { font-size: 1.8rem; font-weight: bold; color: #16a085; height: 36px; margin: 4px 0; }
+  .hw-sub { font-size: 0.78rem; color: #7f8c8d; }
   body:not(.show-hints) .key-name, body.time-mode .key-name, body:not(.show-acc) .black-key .key-name, body:not(.show-acc) .enh-wrap, body:not(.show-acc) .acc-row { display: none; }
   body.time-mode #score-label { display: none; }
   body.ear-mode .read-only-opt { display: none; }
@@ -99,6 +103,8 @@
     <div class="settings">
       <label><input type="radio" name="ui-mode" value="piano" checked> 🎹 鍵盤</label>
       <label><input type="radio" name="ui-mode" value="kana"> 🔤 文字</label>
+      <label><input type="radio" name="ui-mode" value="mic"> 🎤 マイク</label>
+      <label><input type="radio" name="ui-mode" value="midi"> 🔌 MIDI</label>
     </div>
 
     <div class="sec-title">🔊 サウンド</div>
@@ -208,6 +214,12 @@
       <button class="note-btn" onclick="answerKana(11)"><span class="nb-lbl">シ</span><small>[^]</small></button>
     </div>
   </div>
+  <div id="hw-ui" class="hw-box hidden">
+    <div id="hw-status" class="hw-status">待機中</div>
+    <div id="hw-note" class="hw-note">-</div>
+    <div id="hw-sub" class="hw-sub">単音でハッキリ弾いてね</div>
+    <button id="btn-hw-retry" class="action-btn hidden" style="background:#3498db;margin-top:8px;" onclick="retryHw()">再接続・許可する</button>
+  </div>
   <div class="key-hint">⌨️ [1]♯シ/ド [2]♯ド/♭レ [3]レ [4]♯レ/♭ミ [5]♭ファ/ミ [6]♯ミ/ファ<br>[7]♯ファ/♭ソ [8]ソ [9]♯ソ/♭ラ [0]ラ [-]♯ラ/♭シ [^]♭ド/シ</div>
 </div>
 <script>
@@ -242,6 +254,7 @@ let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
 let bestScore = Number(localStorage.getItem('timeBest') || 0);
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 let hammerBuf = null;
+let micStream = null, micAnalyser = null, micBuf = null, micRafId = null, micHoldPitch = -1, micHoldFrames = 0, micCooldownUntil = 0, midiAccess = null;
 function showMsg(text, onOk, isConfirm) {
   msgOnOk = onOk || null;
   document.getElementById('msg-text').textContent = text;
@@ -260,9 +273,13 @@ function confirmMsgModal() {
 }
 function isAbcHint() { return document.getElementById('opt-hint-fmt').value === 'abc'; }
 function isTimeReady() { return activeTab === 'read' && mode === 'time' && !document.getElementById('time-ready').classList.contains('hidden'); }
+function getUiMode() { return document.querySelector('input[name="ui-mode"]:checked').value; }
 function readPromptText() {
-  const ui = document.querySelector('input[name="ui-mode"]:checked').value;
-  return ui === 'kana' ? '「文字」を押してね！' : '「鍵盤」を押してね！';
+  const ui = getUiMode();
+  if (ui === 'kana') return '「文字」を押してね！';
+  if (ui === 'mic') return 'ピアノで弾いてね！';
+  if (ui === 'midi') return 'MIDI鍵盤を弾いてね！';
+  return '「鍵盤」を押してね！';
 }
 function setReadPrompt() {
   const fb = document.getElementById('feedback');
@@ -300,7 +317,6 @@ function syncAccClass() {
   }
 }
 function savePrefs() {
-  const ui = document.querySelector('input[name="ui-mode"]:checked').value;
   localStorage.setItem('onpuPrefs', JSON.stringify({
     study: document.getElementById('opt-study').checked,
     hintFmt: document.getElementById('opt-hint-fmt').value,
@@ -314,12 +330,18 @@ function savePrefs() {
     ledgerLvl: document.getElementById('opt-ledger-lvl').value,
     ledgerOnly: document.getElementById('opt-ledger-only').checked,
     acc: document.getElementById('opt-acc').checked,
-    ui
+    ui: getUiMode()
   }));
 }
 function applyUiMode(val) {
+  stopMic();
   document.getElementById('piano-ui').classList.toggle('hidden', val !== 'piano');
-  document.getElementById('kana-ui').classList.toggle('hidden', val === 'piano');
+  document.getElementById('kana-ui').classList.toggle('hidden', val !== 'kana');
+  document.getElementById('hw-ui').classList.toggle('hidden', val !== 'mic' && val !== 'midi');
+  document.getElementById('btn-hw-retry').classList.add('hidden');
+  document.getElementById('hw-note').textContent = '-';
+  if (val === 'mic') startMic();
+  else if (val === 'midi') startMidi();
 }
 function applyPrefs(p) {
   document.getElementById('opt-study').checked = !!p.study;
@@ -334,7 +356,7 @@ function applyPrefs(p) {
   document.getElementById('opt-ledger-lvl').value = p.ledgerLvl || '1';
   document.getElementById('opt-ledger-only').checked = !!p.ledgerOnly;
   document.getElementById('opt-acc').checked = !!p.acc;
-  const ui = p.ui === 'kana' ? 'kana' : 'piano';
+  const ui = ['piano', 'kana', 'mic', 'midi'].includes(p.ui) ? p.ui : 'piano';
   document.querySelector(`input[name="ui-mode"][value="${ui}"]`).checked = true;
   document.body.classList.toggle('show-hints', !!p.study);
   renderNoteLabels(); syncAccClass(); applyUiMode(ui);
@@ -406,6 +428,7 @@ function playPiano(freq, now) {
   src.connect(bp); bp.connect(ng); ng.connect(audioCtx.destination); src.start(now);
 }
 function playTone(midi, force) {
+  if (getUiMode() === 'mic') micCooldownUntil = performance.now() + 1400;
   if (!force && !document.getElementById('opt-sound').checked) return;
   if (audioCtx.state === 'suspended') audioCtx.resume();
   const freq = 440 * Math.pow(2, (midi - 69) / 12), now = audioCtx.currentTime;
@@ -420,6 +443,92 @@ function nearestMidi(pitch, refMidi) {
   if (diff > 6) diff -= 12;
   return refMidi + diff;
 }
+function detectPitch(buf, sr) {
+  let rms = 0;
+  for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+  if (Math.sqrt(rms / buf.length) < 0.025) return -1;
+  let r1 = 0, r2 = buf.length - 1;
+  for (let i = 0; i < buf.length / 2; i++) if (Math.abs(buf[i]) < 0.2) { r1 = i; break; }
+  for (let i = 1; i < buf.length / 2; i++) if (Math.abs(buf[buf.length - i]) < 0.2) { r2 = buf.length - i; break; }
+  const b = buf.slice(r1, r2), sz = b.length;
+  if (sz < 64) return -1;
+  const c = new Float32Array(sz);
+  for (let i = 0; i < sz; i++) for (let j = 0; j < sz - i; j++) c[i] += b[j] * b[j + i];
+  let d = 0; while (d < sz - 1 && c[d] > c[d + 1]) d++;
+  let maxval = -1, maxpos = -1;
+  for (let i = d; i < sz; i++) if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+  if (maxpos <= 0 || maxval < c[0] * 0.45) return -1;
+  const freq = sr / maxpos;
+  return (freq < 55 || freq > 1600) ? -1 : freq;
+}
+function stopMic() {
+  if (micRafId) { cancelAnimationFrame(micRafId); micRafId = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  micAnalyser = null; micHoldPitch = -1; micHoldFrames = 0;
+}
+async function startMic() {
+  const st = document.getElementById('hw-status'), sub = document.getElementById('hw-sub'), btn = document.getElementById('btn-hw-retry');
+  st.textContent = '🎤 マイク許可を待機中...'; sub.textContent = '単音でハッキリ弾いてね（アプリ音は自動消音）'; btn.classList.add('hidden');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st.textContent = '❌ この環境はマイク非対応です'; return; }
+  try {
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = audioCtx.createMediaStreamSource(micStream);
+    micAnalyser = audioCtx.createAnalyser(); micAnalyser.fftSize = 2048;
+    micBuf = new Float32Array(micAnalyser.fftSize);
+    src.connect(micAnalyser);
+    st.textContent = '🎤 ピアノの音を聴き取り中...';
+    const loop = () => {
+      if (!micAnalyser || getUiMode() !== 'mic') return;
+      micAnalyser.getFloatTimeDomainData(micBuf);
+      const now = performance.now();
+      if (now < micCooldownUntil) { micHoldPitch = -1; micHoldFrames = 0; document.getElementById('hw-note').textContent = '...'; }
+      else {
+        const freq = detectPitch(micBuf, audioCtx.sampleRate);
+        if (freq > 0) {
+          const midi = Math.round(12 * Math.log2(freq / 440) + 69);
+          const pitch = ((midi % 12) + 12) % 12;
+          const names = isAbcHint() ? EAR_ABC : EAR_KANA;
+          document.getElementById('hw-note').textContent = names[pitch];
+          if (pitch === micHoldPitch) {
+            micHoldFrames++;
+            if (micHoldFrames === 8) { micCooldownUntil = now + 900; answer(pitch); }
+          } else { micHoldPitch = pitch; micHoldFrames = 1; }
+        } else { micHoldPitch = -1; micHoldFrames = 0; document.getElementById('hw-note').textContent = '-'; }
+      }
+      micRafId = requestAnimationFrame(loop);
+    };
+    loop();
+  } catch (e) {
+    st.textContent = '❌ マイクが許可されませんでした'; sub.textContent = 'ブラウザのマイク権限を確認してください'; btn.classList.remove('hidden');
+  }
+}
+function onMidiMsg(e) {
+  if (getUiMode() !== 'midi') return;
+  const [cmd, note, vel] = e.data;
+  if ((cmd & 0xf0) === 0x90 && vel > 0) {
+    const pitch = note % 12;
+    const names = isAbcHint() ? EAR_ABC : EAR_KANA;
+    document.getElementById('hw-note').textContent = names[pitch];
+    answer(pitch);
+  }
+}
+async function startMidi() {
+  const st = document.getElementById('hw-status'), sub = document.getElementById('hw-sub'), btn = document.getElementById('btn-hw-retry');
+  st.textContent = '🔌 MIDI機器を検索中...'; sub.textContent = '電子ピアノ等をUSB等で接続してね'; btn.classList.add('hidden');
+  if (!navigator.requestMIDIAccess) { st.textContent = '❌ このブラウザはWeb MIDI非対応です'; sub.textContent = 'PCのChrome / Edge等でお試しください'; return; }
+  try {
+    if (!midiAccess) midiAccess = await navigator.requestMIDIAccess();
+    const bind = () => {
+      const ins = Array.from(midiAccess.inputs.values());
+      ins.forEach(i => i.onmidimessage = onMidiMsg);
+      st.textContent = ins.length ? `🔌 接続完了: ${ins[0].name}` : '⚠️ MIDI機器が見つかりません';
+      btn.classList.toggle('hidden', ins.length > 0);
+    };
+    bind(); midiAccess.onstatechange = bind;
+  } catch (e) { st.textContent = '❌ MIDI接続が拒否されました'; btn.classList.remove('hidden'); }
+}
+function retryHw() { const u = getUiMode(); if (u === 'mic') startMic(); else if (u === 'midi') startMidi(); }
 document.querySelectorAll('input[name="ui-mode"]').forEach(r => r.addEventListener('change', e => {
   applyUiMode(e.target.value); savePrefs();
   if (syncReadyIfNeeded()) return;
@@ -612,9 +721,11 @@ function nextQuestion() {
 }
 function answer(pitch) {
   const fb = document.getElementById('feedback');
+  const isMic = getUiMode() === 'mic';
   if (activeTab === 'ear') {
     if (!earQ) return;
-    playTone(60 + pitch, true); clearTimeout(nextTimerId);
+    if (!isMic) playTone(60 + pitch, true);
+    clearTimeout(nextTimerId);
     const ans = (isAbcHint() ? EAR_ABC : EAR_KANA)[earQ.pitch];
     if (pitch === earQ.pitch) { streak++; updateScore(); fb.textContent = `⭕ 正解！ (${ans})`; fb.className = 'correct'; nextTimerId = setTimeout(() => nextEarQuestion(true), 650); }
     else { streak = 0; updateScore(); fb.textContent = '❌ もう一回聴いてみて'; fb.className = 'wrong'; }
@@ -623,7 +734,7 @@ function answer(pitch) {
   if (countingDown || timeEnded || !currentQuestion) return;
   if (mode === 'time') timeAttempts++;
   const target = (currentQuestion.base + currentQuestion.acc + 12) % 12;
-  playTone(nearestMidi(pitch, currentQuestion.midi + currentQuestion.acc));
+  if (!isMic) playTone(nearestMidi(pitch, currentQuestion.midi + currentQuestion.acc));
   const name = formatHintNote(currentQuestion.name, currentQuestion.acc);
   clearTimeout(nextTimerId);
   if (pitch === target) {
