@@ -33,8 +33,8 @@
   canvas { background: #fff; border: 1px solid #ddd; border-radius: 8px; max-width: 100%; }
   .ear-box { min-height: 250px; padding: 16px 12px; border: 1px solid #ddd; border-radius: 8px; background: #fafcfb; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; gap: 10px; }
   .ear-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-  #ear-box .ear-actions { flex-direction: column; align-items: stretch; width: min(220px, 100%); }
-  #ear-box .ear-actions .action-btn { width: 100%; box-sizing: border-box; }
+  #ear-box .ear-actions, #time-result .ear-actions { flex-direction: column; align-items: stretch; width: min(220px, 100%); }
+  #ear-box .ear-actions .action-btn, #time-result .ear-actions .action-btn { width: 100%; box-sizing: border-box; }
   .ear-hint { font-size: 1.5rem; font-weight: bold; color: #0e6251; margin-top: 4px; }
   .ear-hint:empty { display: none; }
   .res-score { font-size: 1.6rem; font-weight: bold; color: #2c3e50; }
@@ -125,6 +125,12 @@
     <button class="action-btn" style="background:#34495e;width:100%;" onclick="toggleSettings(false)">閉じる</button>
   </div>
 </div>
+<div id="msg-modal" class="modal-bg hidden" onclick="if(event.target===this)closeMsgModal()">
+  <div class="modal" style="max-width:320px;padding:20px 16px;">
+    <div id="msg-text" style="font-size:1.15rem;font-weight:bold;margin-bottom:16px;line-height:1.5;"></div>
+    <button class="action-btn" style="background:#2ecc71;width:100%;font-size:1rem;padding:10px;" onclick="closeMsgModal()">OK</button>
+  </div>
+</div>
 <div class="card">
   <div class="status-bar">
     <span id="mode-label">通常練習</span>
@@ -211,12 +217,22 @@ function buildClef(clef, baseIdx, baseMidi, minStep, maxStep) {
 }
 const NOTES_DATA = [...buildClef('treble', 2, 60, -8, 16), ...buildClef('bass', 4, 36, -8, 16)];
 const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, tone: 'piano', baseMode: 'single', treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
-let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, baseTimers = [];
+let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, baseTimers = [], msgOnClose = null;
 let currentQuestion = null, lastNoteKey = '', deck = [], streak = 0, timeScore = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
 let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
 let bestScore = Number(localStorage.getItem('timeBest') || 0);
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 let hammerBuf = null;
+function showMsg(text, onClose) {
+  msgOnClose = onClose || null;
+  document.getElementById('msg-text').textContent = text;
+  document.getElementById('msg-modal').classList.remove('hidden');
+}
+function closeMsgModal() {
+  document.getElementById('msg-modal').classList.add('hidden');
+  const fn = msgOnClose; msgOnClose = null;
+  if (fn) fn();
+}
 function isAbcHint() { return document.getElementById('opt-hint-fmt').value === 'abc'; }
 function isTimeReady() { return activeTab === 'read' && mode === 'time' && !document.getElementById('time-ready').classList.contains('hidden'); }
 function readPromptText() {
@@ -384,6 +400,10 @@ document.querySelectorAll('input[name="ui-mode"]').forEach(r => r.addEventListen
   if (activeTab === 'read' && !countingDown && !timeEnded && !document.getElementById('feedback').className) setReadPrompt();
 }));
 document.addEventListener('keydown', e => {
+  if (!document.getElementById('msg-modal').classList.contains('hidden')) {
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeMsgModal(); }
+    return;
+  }
   if (e.key === 'Escape') { toggleSettings(false); return; }
   if (!document.getElementById('settings-modal').classList.contains('hidden')) return;
   const keyMap = { '1':0, '2':1, '3':2, '4':3, '5':4, '6':5, '7':6, '8':7, '9':8, '0':9, '-':10, '^':11, '=':11 };
@@ -446,12 +466,12 @@ function hideTimeResult() {
   document.getElementById('staff').classList.toggle('hidden', activeTab !== 'read');
 }
 function resetBest() {
-  if (!bestScore) return alert('ベスト記録はすでに 0 です。');
+  if (!bestScore) return showMsg('ベスト記録はすでに 0 です。');
   if (!confirm(`ベスト記録（${bestScore}問）をリセットしますか？`)) return;
   bestScore = 0; localStorage.removeItem('timeBest'); updateBest();
 }
 function resetWeakList() {
-  if (!weakList.length) return alert('苦手リストはすでに空です。');
+  if (!weakList.length) return showMsg('苦手リストはすでに空です。');
   if (!confirm(`苦手な音符 ${weakList.length} 件をリセットしますか？`)) return;
   weakList = []; updateWeakCount();
   if (activeTab === 'read' && mode === 'weak') startNormal();
@@ -540,7 +560,7 @@ function beginTimeAttack() {
   }, 1000);
 }
 function startWeakMode() {
-  if (!weakList.length) return alert('苦手リストは空です！');
+  if (!weakList.length) return showMsg('苦手リストは空です！');
   clearInterval(timerId); clearTimeout(nextTimerId); countingDown = false; hideTimeResult(); mode = 'weak'; document.body.classList.remove('time-mode'); streak = 0; document.getElementById('mode-label').textContent = '苦手克服'; document.getElementById('best-label').classList.add('hidden'); document.getElementById('timer').classList.add('hidden'); setReadPrompt(); updateScore(); nextQuestion();
 }
 function updateScore() { document.getElementById('score-label').textContent = `連続: ${streak}`; }
@@ -581,7 +601,7 @@ function answer(pitch) {
     updateScore(); fb.textContent = `⭕ 正解！ (${name})`; fb.className = 'correct';
     if (mode === 'weak') {
       weakList = weakList.filter(w => !(w.clef === currentQuestion.clef && w.step === currentQuestion.step && w.acc === currentQuestion.acc));
-      updateWeakCount(); if (!weakList.length) { nextTimerId = setTimeout(() => { alert('すべて克服しました！'); startNormal(); }, 500); return; }
+      updateWeakCount(); if (!weakList.length) { nextTimerId = setTimeout(() => showMsg('🎉 すべて克服しました！', startNormal), 500); return; }
     }
     nextTimerId = setTimeout(nextQuestion, mode === 'time' ? 200 : 600);
   } else {
