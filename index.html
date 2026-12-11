@@ -254,7 +254,7 @@ let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
 let bestScore = Number(localStorage.getItem('timeBest') || 0);
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 let hammerBuf = null;
-let micStream = null, micAnalyser = null, micBuf = null, micRafId = null, micHoldPitch = -1, micHoldFrames = 0, micCooldownUntil = 0, midiAccess = null;
+let micStream = null, micAnalyser = null, micBuf = null, micRafId = null, micHoldMidi = -1, micHoldFrames = 0, micCooldownUntil = 0, midiAccess = null;
 function showMsg(text, onOk, isConfirm) {
   msgOnOk = onOk || null;
   document.getElementById('msg-text').textContent = text;
@@ -443,6 +443,12 @@ function nearestMidi(pitch, refMidi) {
   if (diff > 6) diff -= 12;
   return refMidi + diff;
 }
+function formatMidiNote(midi) {
+  const pitch = ((midi % 12) + 12) % 12;
+  const oct = Math.floor(midi / 12) - 1;
+  const names = isAbcHint() ? EAR_ABC : EAR_KANA;
+  return `${names[pitch]}${oct}`;
+}
 function detectPitch(buf, sr) {
   let rms = 0;
   for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
@@ -464,11 +470,11 @@ function detectPitch(buf, sr) {
 function stopMic() {
   if (micRafId) { cancelAnimationFrame(micRafId); micRafId = null; }
   if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-  micAnalyser = null; micHoldPitch = -1; micHoldFrames = 0;
+  micAnalyser = null; micHoldMidi = -1; micHoldFrames = 0;
 }
 async function startMic() {
   const st = document.getElementById('hw-status'), sub = document.getElementById('hw-sub'), btn = document.getElementById('btn-hw-retry');
-  st.textContent = '🎤 マイク許可を待機中...'; sub.textContent = '単音でハッキリ弾いてね（アプリ音は自動消音）'; btn.classList.add('hidden');
+  st.textContent = '🎤 マイク許可を待機中...'; sub.textContent = '楽譜通りの高さ（オクターブ）で単音で弾いてね'; btn.classList.add('hidden');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st.textContent = '❌ この環境はマイク非対応です'; return; }
   try {
     if (audioCtx.state === 'suspended') await audioCtx.resume();
@@ -482,19 +488,18 @@ async function startMic() {
       if (!micAnalyser || getUiMode() !== 'mic') return;
       micAnalyser.getFloatTimeDomainData(micBuf);
       const now = performance.now();
-      if (now < micCooldownUntil) { micHoldPitch = -1; micHoldFrames = 0; document.getElementById('hw-note').textContent = '...'; }
+      if (now < micCooldownUntil) { micHoldMidi = -1; micHoldFrames = 0; document.getElementById('hw-note').textContent = '...'; }
       else {
         const freq = detectPitch(micBuf, audioCtx.sampleRate);
         if (freq > 0) {
           const midi = Math.round(12 * Math.log2(freq / 440) + 69);
           const pitch = ((midi % 12) + 12) % 12;
-          const names = isAbcHint() ? EAR_ABC : EAR_KANA;
-          document.getElementById('hw-note').textContent = names[pitch];
-          if (pitch === micHoldPitch) {
+          document.getElementById('hw-note').textContent = formatMidiNote(midi);
+          if (midi === micHoldMidi) {
             micHoldFrames++;
-            if (micHoldFrames === 8) { micCooldownUntil = now + 900; answer(pitch); }
-          } else { micHoldPitch = pitch; micHoldFrames = 1; }
-        } else { micHoldPitch = -1; micHoldFrames = 0; document.getElementById('hw-note').textContent = '-'; }
+            if (micHoldFrames === 8) { micCooldownUntil = now + 900; answer(pitch, midi); }
+          } else { micHoldMidi = midi; micHoldFrames = 1; }
+        } else { micHoldMidi = -1; micHoldFrames = 0; document.getElementById('hw-note').textContent = '-'; }
       }
       micRafId = requestAnimationFrame(loop);
     };
@@ -508,44 +513,20 @@ function onMidiMsg(e) {
   const [cmd, note, vel] = e.data;
   if ((cmd & 0xf0) === 0x90 && vel > 0) {
     const pitch = note % 12;
-    const names = isAbcHint() ? EAR_ABC : EAR_KANA;
-    document.getElementById('hw-note').textContent = names[pitch];
-    answer(pitch);
+    document.getElementById('hw-note').textContent = formatMidiNote(note);
+    answer(pitch, note);
   }
 }
 async function startMidi() {
   const st = document.getElementById('hw-status'), sub = document.getElementById('hw-sub'), btn = document.getElementById('btn-hw-retry');
-  st.textContent = '🔌 MIDI機器を検索中...'; sub.textContent = '電子ピアノ等をUSB等で接続してね'; btn.classList.add('hidden');
+  st.textContent = '🔌 MIDI機器を検索中...'; sub.textContent = '楽譜通りの高さ（オクターブ）で弾いてね'; btn.classList.add('hidden');
   if (!navigator.requestMIDIAccess) { st.textContent = '❌ このブラウザはWeb MIDI非対応です'; sub.textContent = 'PCのChrome / Edge等でお試しください'; return; }
   try {
     if (!midiAccess) midiAccess = await navigator.requestMIDIAccess();
     const bind = () => {
       const ins = Array.from(midiAccess.inputs.values());
       ins.forEach(i => i.onmidimessage = onMidiMsg);
-      st.textContent = ins.length ? `🔌 接続完了: ${ins[0].name}` : '⚠️ MIDI機器が見つかりません';
-      btn.classList.toggle('hidden', ins.length > 0);
-    };
-    bind(); midiAccess.onstatechange = bind;
-  } catch (e) { st.textContent = '❌ MIDI接続が拒否されました'; btn.classList.remove('hidden'); }
-}
-function retryHw() { const u = getUiMode(); if (u === 'mic') startMic(); else if (u === 'midi') startMidi(); }
-document.querySelectorAll('input[name="ui-mode"]').forEach(r => r.addEventListener('change', e => {
-  applyUiMode(e.target.value); savePrefs();
-  if (syncReadyIfNeeded()) return;
-  if (activeTab === 'read' && !countingDown && !timeEnded && !document.getElementById('feedback').className) setReadPrompt();
-}));
-document.addEventListener('keydown', e => {
-  if (!document.getElementById('msg-modal').classList.contains('hidden')) {
-    if (e.key === 'Escape') { e.preventDefault(); closeMsgModal(); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); confirmMsgModal(); }
-    return;
-  }
-  if (e.key === 'Escape') { toggleSettings(false); return; }
-  if (!document.getElementById('settings-modal').classList.contains('hidden')) return;
-  const keyMap = { '1':0, '2':1, '3':2, '4':3, '5':4, '6':5, '7':6, '8':7, '9':8, '0':9, '-':10, '^':11, '=':11 };
-  if (e.key in keyMap) { e.preventDefault(); answer(keyMap[e.key]); }
-});
-function stopBaseArp() { baseTimers.forEach(clearTimeout); baseTimers = []; }
+      st.textContent = ins.length ? `🔌 接続完了: ${ins[0].name}` : '⚠️ MIDI機器が見つかりませんfunction stopBaseArp() { baseTimers.forEach(clearTimeout); baseTimers = []; }
 function switchTab(tab) {
   activeTab = tab;
   stopBaseArp();
@@ -596,6 +577,29 @@ function renderEarHint() {
 }
 function updateWeakCount() { document.getElementById('weak-count').textContent = weakList.length; localStorage.setItem('weakNotes', JSON.stringify(weakList)); }
 function updateBest() { document.getElementById('best-label').textContent = `ベスト: ${bestScore}`; }
+';
+      btn.classList.toggle('hidden', ins.length > 0);
+    };
+    bind(); midiAccess.onstatechange = bind;
+  } catch (e) { st.textContent = '❌ MIDI接続が拒否されました'; btn.classList.remove('hidden'); }
+}
+function retryHw() { const u = getUiMode(); if (u === 'mic') startMic(); else if (u === 'midi') startMidi(); }
+document.querySelectorAll('input[name="ui-mode"]').forEach(r => r.addEventListener('change', e => {
+  applyUiMode(e.target.value); savePrefs();
+  if (syncReadyIfNeeded()) return;
+  if (activeTab === 'read' && !countingDown && !timeEnded && !document.getElementById('feedback').className) setReadPrompt();
+}));
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('msg-modal').classList.contains('hidden')) {
+    if (e.key === 'Escape') { e.preventDefault(); closeMsgModal(); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); confirmMsgModal(); }
+    return;
+  }
+  if (e.key === 'Escape') { toggleSettings(false); return; }
+  if (!document.getElementById('settings-modal').classList.contains('hidden')) return;
+  const keyMap = { '1':0, '2':1, '3':2, '4':3, '5':4, '6':5, '7':6, '8':7, '9':8, '0':9, '-':10, '^':11, '=':11 };
+  if (e.key in keyMap) { e.preventDefault(); answer(keyMap[e.key]); }
+});
 function hideTimeResult() {
   timeEnded = false;
   document.getElementById('time-ready').classList.add('hidden');
@@ -719,27 +723,34 @@ function nextQuestion() {
   lastNoteKey = `${currentQuestion.clef}_${currentQuestion.step}` + (mode === 'weak' ? `_${currentQuestion.acc}` : '');
   drawStaff(currentQuestion);
 }
-function answer(pitch) {
+function answer(pitch, exactMidi = null) {
   const fb = document.getElementById('feedback');
-  const isMic = getUiMode() === 'mic';
+  const ui = getUiMode();
+  const isMic = ui === 'mic';
+  const strictOctave = (ui === 'mic' || ui === 'midi') && exactMidi !== null;
   if (activeTab === 'ear') {
     if (!earQ) return;
-    if (!isMic) playTone(60 + pitch, true);
+    if (!isMic) playTone(exactMidi !== null ? exactMidi : 60 + pitch, true);
     clearTimeout(nextTimerId);
     const ans = (isAbcHint() ? EAR_ABC : EAR_KANA)[earQ.pitch];
-    if (pitch === earQ.pitch) { streak++; updateScore(); fb.textContent = `⭕ 正解！ (${ans})`; fb.className = 'correct'; nextTimerId = setTimeout(() => nextEarQuestion(true), 650); }
-    else { streak = 0; updateScore(); fb.textContent = '❌ もう一回聴いてみて'; fb.className = 'wrong'; }
+    const isCorrect = strictOctave ? (exactMidi === earQ.midi) : (pitch === earQ.pitch);
+    if (isCorrect) { streak++; updateScore(); fb.textContent = `⭕ 正解！ (${ans})`; fb.className = 'correct'; nextTimerId = setTimeout(() => nextEarQuestion(true), 650); }
+    else { streak = 0; updateScore(); fb.textContent = (strictOctave && pitch === earQ.pitch) ? '❌ オクターブが違うよ！' : '❌ もう一回聴いてみて'; fb.className = 'wrong'; }
     return;
   }
   if (countingDown || timeEnded || !currentQuestion) return;
   if (mode === 'time') timeAttempts++;
   const target = (currentQuestion.base + currentQuestion.acc + 12) % 12;
-  if (!isMic) playTone(nearestMidi(pitch, currentQuestion.midi + currentQuestion.acc));
+  const targetMidi = currentQuestion.midi + currentQuestion.acc;
+  if (!isMic) playTone(exactMidi !== null ? exactMidi : nearestMidi(pitch, targetMidi));
   const name = formatHintNote(currentQuestion.name, currentQuestion.acc);
+  const oct = Math.floor(targetMidi / 12) - 1;
+  const fullName = strictOctave ? `${name}${oct}` : name;
   clearTimeout(nextTimerId);
-  if (pitch === target) {
+  const isCorrect = strictOctave ? (exactMidi === targetMidi) : (pitch === target);
+  if (isCorrect) {
     streak++; if (mode === 'time') timeScore++;
-    updateScore(); fb.textContent = `⭕ 正解！ (${name})`; fb.className = 'correct';
+    updateScore(); fb.textContent = `⭕ 正解！ (${fullName})`; fb.className = 'correct';
     if (mode === 'weak') {
       weakList = weakList.filter(w => !(w.clef === currentQuestion.clef && w.step === currentQuestion.step && w.acc === currentQuestion.acc));
       updateWeakCount(); if (!weakList.length) { nextTimerId = setTimeout(() => showMsg('🎉 すべて克服しました！', startNormal), 500); return; }
@@ -747,7 +758,8 @@ function answer(pitch) {
     nextTimerId = setTimeout(nextQuestion, mode === 'time' ? 200 : 600);
   } else {
     streak = 0; updateScore();
-    fb.textContent = `❌ 正解は「${name}」`; fb.className = 'wrong';
+    fb.textContent = (strictOctave && pitch === target) ? `❌ オクターブが違うよ！ (正解は「${fullName}」)` : `❌ 正解は「${fullName}」`;
+    fb.className = 'wrong';
     if (!weakList.some(w => w.clef === currentQuestion.clef && w.step === currentQuestion.step && w.acc === currentQuestion.acc)) { weakList.push(currentQuestion); updateWeakCount(); }
     if (mode === 'time') nextTimerId = setTimeout(nextQuestion, 650);
   }
