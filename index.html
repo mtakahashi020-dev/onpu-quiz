@@ -125,10 +125,13 @@
     <button class="action-btn" style="background:#34495e;width:100%;" onclick="toggleSettings(false)">閉じる</button>
   </div>
 </div>
-<div id="msg-modal" class="modal-bg hidden" onclick="if(event.target===this)closeMsgModal()">
+<div id="msg-modal" class="modal-bg hidden" style="z-index:30;" onclick="if(event.target===this)closeMsgModal()">
   <div class="modal" style="max-width:320px;padding:20px 16px;">
-    <div id="msg-text" style="font-size:1.15rem;font-weight:bold;margin-bottom:16px;line-height:1.5;"></div>
-    <button class="action-btn" style="background:#2ecc71;width:100%;font-size:1rem;padding:10px;" onclick="closeMsgModal()">OK</button>
+    <div id="msg-text" style="font-size:1.1rem;font-weight:bold;margin-bottom:16px;line-height:1.5;"></div>
+    <div id="msg-btns" style="display:flex;gap:8px;">
+      <button id="msg-cancel" class="action-btn hidden" style="background:#95a5a6;flex:1;font-size:0.95rem;padding:10px;" onclick="closeMsgModal()">キャンセル</button>
+      <button id="msg-ok" class="action-btn" style="background:#2ecc71;flex:1;font-size:0.95rem;padding:10px;" onclick="confirmMsgModal()">OK</button>
+    </div>
   </div>
 </div>
 <div class="card">
@@ -217,20 +220,26 @@ function buildClef(clef, baseIdx, baseMidi, minStep, maxStep) {
 }
 const NOTES_DATA = [...buildClef('treble', 2, 60, -8, 16), ...buildClef('bass', 4, 36, -8, 16)];
 const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, tone: 'piano', baseMode: 'single', treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
-let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, baseTimers = [], msgOnClose = null;
+let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, baseTimers = [], msgOnOk = null;
 let currentQuestion = null, lastNoteKey = '', deck = [], streak = 0, timeScore = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
 let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
 let bestScore = Number(localStorage.getItem('timeBest') || 0);
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 let hammerBuf = null;
-function showMsg(text, onClose) {
-  msgOnClose = onClose || null;
+function showMsg(text, onOk, isConfirm) {
+  msgOnOk = onOk || null;
   document.getElementById('msg-text').textContent = text;
+  document.getElementById('msg-cancel').classList.toggle('hidden', !isConfirm);
+  document.getElementById('msg-ok').style.background = isConfirm ? '#e74c3c' : '#2ecc71';
   document.getElementById('msg-modal').classList.remove('hidden');
 }
 function closeMsgModal() {
   document.getElementById('msg-modal').classList.add('hidden');
-  const fn = msgOnClose; msgOnClose = null;
+  msgOnOk = null;
+}
+function confirmMsgModal() {
+  const fn = msgOnOk;
+  closeMsgModal();
   if (fn) fn();
 }
 function isAbcHint() { return document.getElementById('opt-hint-fmt').value === 'abc'; }
@@ -329,13 +338,14 @@ function onHintFmtChange() {
   if (activeTab === 'read' && currentQuestion && !countingDown && !timeEnded) drawStaff(currentQuestion);
 }
 function resetPrefs() {
-  if (!confirm('設定を初期値に戻しますか？（苦手・ベストは残ります）')) return;
-  ['onpuPrefs', 'soundOn', 'ledgerLvl', 'ledgerOnly'].forEach(k => localStorage.removeItem(k));
-  applyPrefs(DEFAULT_PREFS); savePrefs();
-  if (syncReadyIfNeeded()) return;
-  if (activeTab === 'ear') { earDeck = []; nextEarQuestion(false); }
-  else if (mode === 'weak' && currentQuestion && !countingDown) { setReadPrompt(); drawStaff(currentQuestion); }
-  else { setReadPrompt(); resetDeck(); }
+  showMsg('設定を初期値に戻しますか？（苦手・ベストは残ります）', () => {
+    ['onpuPrefs', 'soundOn', 'ledgerLvl', 'ledgerOnly'].forEach(k => localStorage.removeItem(k));
+    applyPrefs(DEFAULT_PREFS); savePrefs();
+    if (syncReadyIfNeeded()) return;
+    if (activeTab === 'ear') { earDeck = []; nextEarQuestion(false); }
+    else if (mode === 'weak' && currentQuestion && !countingDown) { setReadPrompt(); drawStaff(currentQuestion); }
+    else { setReadPrompt(); resetDeck(); }
+  }, true);
 }
 function onFilterChange() {
   syncAccClass(); savePrefs();
@@ -401,7 +411,8 @@ document.querySelectorAll('input[name="ui-mode"]').forEach(r => r.addEventListen
 }));
 document.addEventListener('keydown', e => {
   if (!document.getElementById('msg-modal').classList.contains('hidden')) {
-    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeMsgModal(); }
+    if (e.key === 'Escape') { e.preventDefault(); closeMsgModal(); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); confirmMsgModal(); }
     return;
   }
   if (e.key === 'Escape') { toggleSettings(false); return; }
@@ -467,14 +478,16 @@ function hideTimeResult() {
 }
 function resetBest() {
   if (!bestScore) return showMsg('ベスト記録はすでに 0 です。');
-  if (!confirm(`ベスト記録（${bestScore}問）をリセットしますか？`)) return;
-  bestScore = 0; localStorage.removeItem('timeBest'); updateBest();
+  showMsg(`ベスト記録（${bestScore}問）をリセットしますか？`, () => {
+    bestScore = 0; localStorage.removeItem('timeBest'); updateBest();
+  }, true);
 }
 function resetWeakList() {
   if (!weakList.length) return showMsg('苦手リストはすでに空です。');
-  if (!confirm(`苦手な音符 ${weakList.length} 件をリセットしますか？`)) return;
-  weakList = []; updateWeakCount();
-  if (activeTab === 'read' && mode === 'weak') startNormal();
+  showMsg(`苦手な音符 ${weakList.length} 件をリセットしますか？`, () => {
+    weakList = []; updateWeakCount();
+    if (activeTab === 'read' && mode === 'weak') startNormal();
+  }, true);
 }
 function toggleAcc(val) {
   selectedAcc = (selectedAcc === val) ? 0 : val;
