@@ -106,6 +106,9 @@
       <label><input type="radio" name="ui-mode" value="mic"> 🎤 マイク</label>
       <label><input type="radio" name="ui-mode" value="midi"> 🔌 MIDI</label>
     </div>
+    <div id="mic-sens-row" class="settings hidden">
+      <label>🎤 感度 <input type="range" id="opt-mic-sens" min="1" max="5" value="4" style="vertical-align:middle;width:110px;" onchange="onMicSensChange()"> <span id="mic-sens-val">4</span></label>
+    </div>
 
     <div class="sec-title">🔊 サウンド</div>
     <div class="settings">
@@ -247,7 +250,7 @@ function buildClef(clef, baseIdx, baseMidi, minStep, maxStep) {
   return arr;
 }
 const NOTES_DATA = [...buildClef('treble', 2, 60, -8, 16), ...buildClef('bass', 4, 36, -8, 16)];
-const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, tone: 'piano', baseMode: 'single', treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano' };
+const DEFAULT_PREFS = { study: false, hintFmt: 'kana', sound: true, tone: 'piano', baseMode: 'single', treble: true, bass: true, line: true, space: true, ledgerLvl: '1', ledgerOnly: false, acc: false, ui: 'piano', micSens: 4 };
 let activeTab = 'read', earDeck = [], lastEarPitch = -1, earQ = null, baseTimers = [], msgOnOk = null;
 let currentQuestion = null, lastNoteKey = '', deck = [], streak = 0, timeScore = 0, timeAttempts = 0, mode = 'normal', timeLeft = 30, timerId = null, nextTimerId = null, selectedAcc = 0, countingDown = false, timeEnded = false;
 let weakList = JSON.parse(localStorage.getItem('weakNotes') || '[]');
@@ -330,7 +333,8 @@ function savePrefs() {
     ledgerLvl: document.getElementById('opt-ledger-lvl').value,
     ledgerOnly: document.getElementById('opt-ledger-only').checked,
     acc: document.getElementById('opt-acc').checked,
-    ui: getUiMode()
+    ui: getUiMode(),
+    micSens: Number(document.getElementById('opt-mic-sens').value)
   }));
 }
 function applyUiMode(val) {
@@ -338,6 +342,7 @@ function applyUiMode(val) {
   document.getElementById('piano-ui').classList.toggle('hidden', val !== 'piano');
   document.getElementById('kana-ui').classList.toggle('hidden', val !== 'kana');
   document.getElementById('hw-ui').classList.toggle('hidden', val !== 'mic' && val !== 'midi');
+  document.getElementById('mic-sens-row').classList.toggle('hidden', val !== 'mic');
   document.getElementById('btn-hw-retry').classList.add('hidden');
   document.getElementById('hw-note').textContent = '-';
   if (val === 'mic') startMic();
@@ -356,6 +361,9 @@ function applyPrefs(p) {
   document.getElementById('opt-ledger-lvl').value = p.ledgerLvl || '1';
   document.getElementById('opt-ledger-only').checked = !!p.ledgerOnly;
   document.getElementById('opt-acc').checked = !!p.acc;
+  const ms = Number(p.micSens) || 4;
+  document.getElementById('opt-mic-sens').value = ms;
+  document.getElementById('mic-sens-val').textContent = ms;
   const ui = ['piano', 'kana', 'mic', 'midi'].includes(p.ui) ? p.ui : 'piano';
   document.querySelector(`input[name="ui-mode"][value="${ui}"]`).checked = true;
   document.body.classList.toggle('show-hints', !!p.study);
@@ -397,6 +405,14 @@ function onLedgerChange() {
   savePrefs();
   if (syncReadyIfNeeded()) return;
   resetDeck();
+}
+function getMicThresholds() {
+  const tbl = { 1: [0.025, 0.018], 2: [0.015, 0.011], 3: [0.008, 0.006], 4: [0.004, 0.003], 5: [0.0018, 0.0012] };
+  return tbl[Number(document.getElementById('opt-mic-sens').value)] || tbl[4];
+}
+function onMicSensChange() {
+  document.getElementById('mic-sens-val').textContent = document.getElementById('opt-mic-sens').value;
+  savePrefs();
 }
 function playPiano(freq, now) {
   const filter = audioCtx.createBiquadFilter();
@@ -455,7 +471,7 @@ function calcRms(buf) {
   return Math.sqrt(rms / buf.length);
 }
 function detectPitch(buf, sr, rms) {
-  if (rms < 0.004) return -1;
+  if (rms < getMicThresholds()[0]) return -1;
   const half = buf.length >> 1;
   const minTau = Math.max(12, Math.floor(sr / 2200));
   const maxTau = Math.min(half - 1, Math.floor(sr / 50));
@@ -510,7 +526,7 @@ async function startMic() {
       micAnalyser.getFloatTimeDomainData(micBuf);
       const now = performance.now();
       const rms = calcRms(micBuf);
-      if (rms < 0.003) {
+      if (rms < getMicThresholds()[1]) {
         micGateOpen = true;
         micHoldMidi = -1;
         micHoldFrames = 0;
@@ -619,6 +635,8 @@ function switchTab(tab) {
 }
 function nextEarQuestion(play) {
   clearTimeout(nextTimerId);
+  const fb = document.getElementById('feedback');
+  if (fb.className === 'correct') { fb.textContent = '「音を聴く」を押してね！'; fb.className = ''; }
   selectedAcc = 0; document.getElementById('btn-flat').classList.remove('active'); document.getElementById('btn-sharp').classList.remove('active');
   if (!earDeck.length) {
     const pool = [...(document.getElementById('opt-acc').checked ? ALL_PITCHES : WHITE_PITCHES)];
@@ -755,6 +773,7 @@ function startWeakMode() {
 function updateScore() { document.getElementById('score-label').textContent = `連続: ${streak}`; }
 function nextQuestion() {
   clearTimeout(nextTimerId);
+  if (document.getElementById('feedback').className === 'correct') setReadPrompt();
   selectedAcc = 0; document.getElementById('btn-flat').classList.remove('active'); document.getElementById('btn-sharp').classList.remove('active');
   if (mode === 'weak' && weakList.length) {
     let candidates = weakList.filter(w => `${w.clef}_${w.step}_${w.acc}` !== lastNoteKey);
